@@ -81,10 +81,6 @@ def is_rebuilding(array_arg: str) -> bool:
 
 def format_mdadm_event(event: str) -> str:
     """Format mdadm event names into readable labels."""
-    if event == "RebuildStarted":
-        return "Rebuild Started"
-    if event == "RebuildFinished":
-        return "Rebuild Finished"
     if event.startswith("Rebuild") and event[7:].isdigit():
         return f"Rebuild {event[7:]}%"
     return event
