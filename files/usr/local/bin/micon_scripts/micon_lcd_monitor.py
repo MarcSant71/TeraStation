@@ -30,6 +30,7 @@ Emulates authentic Buffalo TeraStation firmware front panel behavior:
    - Buzzer: 3 sharp beeps on entry + reminder beep every 60s.
 """
 
+import math
 import os
 import sys
 import time
@@ -281,6 +282,12 @@ def _find_target_disk(hint_disk=None, md_names=("md0", "md1", "md2")):
     return hint_disk
 
 
+def _fmt_pct(pct):
+    """Truncate progress percentage to 1 decimal and cap at 99.9% while active."""
+    capped = min(99.9, math.floor(pct * 10.0) / 10.0)
+    return f"{capped:.1f}%"
+
+
 def check_rebuild_progress(pool_name="storage", hint_disk=None):
     """
     Checks if MDADM (md0, md1, md2) is actively rebuilding/resyncing.
@@ -312,7 +319,7 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
         p0 = pct0 if (pct0 is not None and not (act0 == "resync" and target_disk)) else (0.0 if deg0 else 100.0)
         p1 = pct1 if (pct1 is not None and not (act1 == "resync" and target_disk)) else (0.0 if deg1 else 100.0)
         overall_pct = (p0 * 0.862) + (p1 * 0.138)
-        val = f"{overall_pct:.1f}%"
+        val = _fmt_pct(overall_pct)
         if (act0 == "check" or act1 == "check") and not target_disk:
             title = "RAID CHECK: OS  "
         else:
@@ -323,7 +330,7 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
     # 2. Stage 2: Storage RAID-5 array (md2)
     if md_data_running:
         target_disk = _find_target_disk(hint_disk=hint_disk, md_names=("md2", "md0", "md1"))
-        val = f"{pct2:.1f}%"
+        val = _fmt_pct(pct2)
         if act2 == "check" and not target_disk:
             title = "RAID CHECK: DATA"
         else:
