@@ -33,12 +33,13 @@ Show brief usage summary and exit.
 .B HEALTHY
 SMART self-assessment passed with no pending sectors and low/zero wear.
 .TP
-.B WATCH
-SMART passed and zero pending sectors, but historical reallocated sectors (>= 20)
-or reported uncorrectable errors (>= 10) warrant periodic observation.
+.B WARNING
+SMART passed and zero pending sectors, but reported uncorrectable errors (> 0),
+reallocated sectors (>= 10) or unreadable SMART data warrant attention.
 .TP
 .B FAILED
-SMART self-assessment failed or pending sectors (> 0) detected.
+SMART self-assessment failed, pending sectors (> 0) or offline uncorrectable
+sectors (> 0) detected.
 .SH SEE ALSO
 .BR rebuild (8),
 .BR smartctl (8),

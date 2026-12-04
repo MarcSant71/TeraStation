@@ -115,7 +115,8 @@ def parse_smart(dev_path):
     if temp is None:
         m = re.search(r"Current Temperature:\s+(\d+)\s+Celsius", out)
         temp = int(m.group(1)) if m else None
-    return health, hours, realloc, pend, uncorr, temp
+    offunc = attr_raw("Offline_Uncorrectable")
+    return health, hours, realloc, pend, uncorr, temp, offunc
 
 for idx, bay_id in enumerate(sys.argv[1:], 1):
     bay = f"Bay {idx}"
@@ -134,7 +135,7 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
         model = model[4:].strip()
     model = model[:15]
 
-    health, hours, realloc, pend, uncorr, temp = parse_smart(dev_path)
+    health, hours, realloc, pend, uncorr, temp, offunc = parse_smart(dev_path)
     h_s = f"{hours}h" if hours is not None else "-"
     r_s = str(realloc) if realloc is not None else "-"
     p_s = str(pend) if pend is not None else "-"
@@ -144,11 +145,12 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
     r_v = realloc or 0
     p_v = pend or 0
     u_v = uncorr or 0
-    if health == "FAILED" or p_v > 0:
+    unknown = health == "UNKNOWN" or None in (realloc, pend, uncorr)
+    if health == "FAILED" or p_v > 0 or (offunc or 0) > 0:
         st, col = "FAILED", RED
         failed_bays.append(bay)
-    elif r_v >= 20 or u_v >= 10:
-        st, col = "WATCH", YELLOW
+    elif u_v > 0 or r_v >= 10 or unknown:
+        st, col = "WARNING", YELLOW
         watch_bays.append(bay)
     else:
         st, col = "HEALTHY", GREEN
@@ -159,7 +161,7 @@ print("-------------------------------------------------------------------------
 if failed_bays:
     print(f"{RED}STATUS: SMART failure or pending sectors on {', '.join(failed_bays)}.{NC}")
 elif watch_bays:
-    print(f"{YELLOW}STATUS: All drives passing SMART - monitor WATCH bays ({', '.join(watch_bays)}).{NC}")
+    print(f"{YELLOW}STATUS: All drives passing SMART - monitor WARNING bays ({', '.join(watch_bays)}).{NC}")
 else:
     print(f"{GREEN}STATUS: Healthy - All drives passing SMART checks.{NC}")
 print("------------------------------------------------------------------------------")
