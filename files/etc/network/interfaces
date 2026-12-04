@@ -7,7 +7,12 @@ source /etc/network/interfaces.d/*
 auto lo
 iface lo inet loopback
 
-# Primary NIC (LAN 1) with DHCP and Jumbo Frames (MTU 9000)
-auto enp3s0
+# Both NICs enabled via hotplug with DHCP and Jumbo Frames (MTU 9000)
+# Plugging either LAN port brings it up automatically without delaying boot when one is unplugged.
+allow-hotplug enp3s0
 iface enp3s0 inet dhcp
+    post-up /sbin/ip link set dev $IFACE mtu 9000
+
+allow-hotplug enp4s0
+iface enp4s0 inet dhcp
     post-up /sbin/ip link set dev $IFACE mtu 9000
