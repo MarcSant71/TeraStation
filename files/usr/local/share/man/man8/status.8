@@ -35,11 +35,14 @@ SMART self-assessment passed with no pending sectors and low/zero wear.
 .TP
 .B WARNING
 SMART passed and zero pending sectors, but reported uncorrectable errors (> 0),
-reallocated sectors (>= 10) or unreadable SMART data warrant attention.
+reallocated sectors (>= 10), or unreadable SMART data warrant attention.
+.TP
+.B CRITICAL
+Unreadable sectors currently present: pending sectors (> 0) or offline
+uncorrectable sectors (> 0). Replace soon.
 .TP
 .B FAILED
-SMART self-assessment failed, pending sectors (> 0) or offline uncorrectable
-sectors (> 0) detected.
+SMART self-assessment failed or bay is empty.
 .SH SEE ALSO
 .BR rebuild (8),
 .BR smartctl (8),

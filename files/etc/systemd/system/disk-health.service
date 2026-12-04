@@ -1,0 +1,8 @@
+[Unit]
+Description=TeraStation Periodic SMART Disk Health Check
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/disk-health-check

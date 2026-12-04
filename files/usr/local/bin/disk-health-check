@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Periodic SMART disk health check with Telegram alerts on state/counter changes."""
+
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/local/lib/terastation")
+import disk_health
+
+STATE_PATH = "/var/lib/smartmontools/disk-health.json"
+NOTIFY_BIN = "/usr/local/bin/nas-notify"
+TRACKED_COUNTERS = (
+    ("realloc", "REALLOC"),
+    ("pend", "PEND"),
+    ("uncorr", "UNCORR"),
+    ("offunc", "OFFUNC"),
+)
+
+
+def load_state(path: str) -> dict:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path: str, state: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def notify(message: str) -> None:
+    if os.path.isfile(NOTIFY_BIN) and os.access(NOTIFY_BIN, os.X_OK):
+        subprocess.run([NOTIFY_BIN, message], check=False)
+
+
+def fmt_counters(info: dict) -> str:
+    parts = [
+        f"REALLOC={info['realloc'] if info['realloc'] is not None else '-'}",
+        f"PEND={info['pend'] if info['pend'] is not None else '-'}",
+        f"UNCORR={info['uncorr'] if info['uncorr'] is not None else '-'}",
+    ]
+    if info.get("offunc"):
+        parts.append(f"OFFUNC={info['offunc']}")
+    return ", ".join(parts)
+
+
+def main() -> int:
+    state = load_state(STATE_PATH)
+    changed = False
+
+    for idx, bay_id in enumerate(disk_health.detect_bays(), 1):
+        info = disk_health.inspect_bay(idx, bay_id, nocheck_standby=True)
+        if not info["present"] or info["standby"]:
+            continue
+
+        key = info.get("serial") or info["bay"]
+        prev = state.get(key)
+        cur = {
+            "bay": info["bay"],
+            "model": info["model"],
+            "status": info["status"],
+            "realloc": info["realloc"],
+            "pend": info["pend"],
+            "uncorr": info["uncorr"],
+            "offunc": info["offunc"],
+        }
+
+        if prev is None:
+            if cur["status"] != "HEALTHY":
+                notify(
+                    f"Disk Health ({info['bay']} / {key}): "
+                    f"{cur['status']} ({fmt_counters(cur)})"
+                )
+            state[key] = cur
+            changed = True
+            continue
+
+        prev_status = prev.get("status", "UNKNOWN")
+        increased = []
+        for field, label in TRACKED_COUNTERS:
+            old_v = prev.get(field)
+            new_v = cur.get(field)
+            if isinstance(old_v, int) and isinstance(new_v, int) and new_v > old_v:
+                increased.append(f"{label} {old_v}->{new_v}")
+
+        if cur["status"] != prev_status:
+            extra = f" [{', '.join(increased)}]" if increased else ""
+            notify(
+                f"Disk Health ({info['bay']} / {key}): "
+                f"{prev_status} -> {cur['status']} ({fmt_counters(cur)}){extra}"
+            )
+            state[key] = cur
+            changed = True
+        elif increased:
+            notify(
+                f"Disk Health ({info['bay']} / {key}): "
+                f"{cur['status']} - counters increased ({', '.join(increased)})"
+            )
+            state[key] = cur
+            changed = True
+        elif prev != cur:
+            state[key] = cur
+            changed = True
+
+    if changed or not os.path.isfile(STATE_PATH):
+        save_state(STATE_PATH, state)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

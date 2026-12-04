@@ -73,8 +73,15 @@ chmod 755 /usr/local/bin/micon_scripts/*.py 2>/dev/null || true
 mkdir -p /lib/systemd/system-shutdown
 ln -sf /usr/local/bin/micon_scripts/micon_shutdown.py /lib/systemd/system-shutdown/micon_shutdown
 
+# Biblioteca Python compartilhada (saude SMART)
+if [ -d "${FILES_DIR}/usr/local/lib/terastation" ]; then
+    mkdir -p /usr/local/lib/terastation
+    cp -a "${FILES_DIR}/usr/local/lib/terastation/"* /usr/local/lib/terastation/
+    chmod 644 /usr/local/lib/terastation/*.py 2>/dev/null || true
+fi
+
 # Outros binarios de apoio
-for f in nas-notify micro-evtd hotswap_enable.sh button_example.sh drive_detect_example.sh early_cmds.sh gpio_input_examples.sh in_target.sh late_cmds.sh update_boot.sh; do
+for f in nas-notify disk-health-check micro-evtd hotswap_enable.sh button_example.sh drive_detect_example.sh early_cmds.sh gpio_input_examples.sh in_target.sh late_cmds.sh update_boot.sh; do
     if [ -f "${FILES_DIR}/usr/local/bin/$f" ]; then
         cp -a "${FILES_DIR}/usr/local/bin/$f" "/usr/local/bin/$f"
         chmod 755 "/usr/local/bin/$f"
@@ -163,11 +170,14 @@ mkdir -p /etc/systemd/system
 cp -a "${FILES_DIR}/etc/systemd/system/micon_boot.service" /etc/systemd/system/
 cp -a "${FILES_DIR}/etc/systemd/system/lcd_monitor.service" /etc/systemd/system/
 cp -a "${FILES_DIR}/etc/systemd/system/hotswap.service" /etc/systemd/system/
+cp -a "${FILES_DIR}/etc/systemd/system/disk-health.service" /etc/systemd/system/
+cp -a "${FILES_DIR}/etc/systemd/system/disk-health.timer" /etc/systemd/system/
 
-chmod 644 /etc/systemd/system/micon_boot.service /etc/systemd/system/lcd_monitor.service /etc/systemd/system/hotswap.service
+chmod 644 /etc/systemd/system/micon_boot.service /etc/systemd/system/lcd_monitor.service /etc/systemd/system/hotswap.service /etc/systemd/system/disk-health.service /etc/systemd/system/disk-health.timer
 
 systemctl daemon-reload
 systemctl enable micon_boot.service lcd_monitor.service hotswap.service
+systemctl enable --now disk-health.timer 2>/dev/null || true
 
 # Configura e habilita monitoramento SMART dos discos (smartmontools)
 if [ -f "${FILES_DIR}/etc/smartd.conf" ]; then
