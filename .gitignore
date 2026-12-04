@@ -4,3 +4,6 @@
 *~
 .DS_Store
 Thumbs.db
+# Antigravity local customizations
+.agents/
+.agent/
