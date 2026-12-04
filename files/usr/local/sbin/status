@@ -129,11 +129,11 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
 
 print("------------------------------------------------------------------------------")
 if failed_bays:
-    print(f"{RED}STATUS: SMART failure on {', '.join(failed_bays)}.{NC}")
+    print(f"{RED}STATUS: FAILED {', '.join(failed_bays)}.{NC}")
 elif critical_bays:
-    print(f"{MAGENTA}STATUS: Unreadable sectors on {', '.join(critical_bays)} - replace soon.{NC}")
+    print(f"{MAGENTA}STATUS: CRITICAL {', '.join(critical_bays)}.{NC}")
 elif warning_bays:
-    print(f"{YELLOW}STATUS: All drives passing SMART - monitor WARNING bays ({', '.join(warning_bays)}).{NC}")
+    print(f"{YELLOW}STATUS: WARNING {', '.join(warning_bays)}.{NC}")
 else:
     print(f"{GREEN}STATUS: Healthy - All drives passing SMART checks.{NC}")
 print("------------------------------------------------------------------------------")
