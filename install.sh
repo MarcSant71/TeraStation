@@ -130,6 +130,9 @@ if [ -f /etc/mdadm/mdadm.conf ] && ! grep -q "^PROGRAM " /etc/mdadm/mdadm.conf; 
     echo "PROGRAM /usr/local/bin/nas-notify" >> /etc/mdadm/mdadm.conf
 fi
 
+# Remove cron diario redundante do mdadm (coberto em tempo real pelo mdadm --monitor)
+rm -f /etc/cron.daily/mdadm
+
 # Remove legados ZFS caso presentes
 rm -f /etc/modprobe.d/zfs.conf /etc/cron.d/zfsutils-linux
 
