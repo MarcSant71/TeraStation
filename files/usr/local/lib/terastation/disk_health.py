@@ -26,18 +26,10 @@ def detect_bays() -> list[str]:
     return ALL_BAYS[:total]
 
 
-def parse_smart(dev_path: str, nocheck_standby: bool = False) -> dict[str, Any]:
+def parse_smart(dev_path: str) -> dict[str, Any]:
     """Run smartctl -x and parse key SMART health metrics."""
-    cmd = ["smartctl", "-x"]
-    if nocheck_standby:
-        cmd.extend(["-n", "standby"])
-    cmd.append(dev_path)
-
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(["smartctl", "-x", dev_path], capture_output=True, text=True)
     out = res.stdout or ""
-
-    if nocheck_standby and res.returncode == 2 and "STANDBY" in out.upper():
-        return {"standby": True}
 
     health = (
         "PASSED"
@@ -83,7 +75,6 @@ def parse_smart(dev_path: str, nocheck_standby: bool = False) -> dict[str, Any]:
     serial = m_serial.group(1).strip() if m_serial else ""
 
     return {
-        "standby": False,
         "health": health,
         "hours": hours,
         "realloc": realloc,
@@ -113,9 +104,7 @@ def classify(
     return "HEALTHY"
 
 
-def inspect_bay(
-    bay_idx: int, bay_id: str, nocheck_standby: bool = False
-) -> dict[str, Any]:
+def inspect_bay(bay_idx: int, bay_id: str) -> dict[str, Any]:
     """Inspect a physical bay and return device metadata, SMART metrics, and status."""
     bay = f"Bay {bay_idx}"
     link = f"/dev/disk/by-path/{bay_id}"
@@ -123,7 +112,6 @@ def inspect_bay(
         return {
             "bay": bay,
             "present": False,
-            "standby": False,
             "dev_path": "[EMPTY]",
             "model": "-",
             "serial": "",
@@ -139,18 +127,7 @@ def inspect_bay(
     if model.startswith("WDC "):
         model = model[4:].strip()
 
-    smart = parse_smart(dev_path, nocheck_standby=nocheck_standby)
-    if smart.get("standby"):
-        return {
-            "bay": bay,
-            "present": True,
-            "standby": True,
-            "dev_path": dev_path,
-            "model": model,
-            "serial": "",
-            "status": "STANDBY",
-        }
-
+    smart = parse_smart(dev_path)
     status = classify(
         smart["health"],
         smart["realloc"],
@@ -161,7 +138,6 @@ def inspect_bay(
     return {
         "bay": bay,
         "present": True,
-        "standby": False,
         "dev_path": dev_path,
         "model": model,
         "status": status,

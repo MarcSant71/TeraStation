@@ -58,8 +58,8 @@ def main() -> int:
     changed = False
 
     for idx, bay_id in enumerate(disk_health.detect_bays(), 1):
-        info = disk_health.inspect_bay(idx, bay_id, nocheck_standby=True)
-        if not info["present"] or info["standby"]:
+        info = disk_health.inspect_bay(idx, bay_id)
+        if not info["present"]:
             continue
 
         key = info.get("serial") or info["bay"]
