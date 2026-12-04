@@ -4,7 +4,7 @@ After=network.target networking.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/nas-notify "TeraStation: Online (boot)"
+ExecStart=/usr/local/bin/nas-notify "Online"
 
 [Install]
 WantedBy=multi-user.target
