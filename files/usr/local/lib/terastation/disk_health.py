@@ -71,6 +71,8 @@ def parse_smart(dev_path: str) -> dict[str, Any]:
         temp = int(m.group(1)) if m else None
     offunc = attr_raw("Offline_Uncorrectable")
 
+    m_model = re.search(r"^(?:Device Model|Product):\s+(.+)$", out, re.M)
+    model = m_model.group(1).strip() if m_model else ""
     m_serial = re.search(r"^Serial Number:\s+(.+)$", out, re.M)
     serial = m_serial.group(1).strip() if m_serial else ""
 
@@ -82,6 +84,7 @@ def parse_smart(dev_path: str) -> dict[str, Any]:
         "uncorr": uncorr,
         "temp": temp,
         "offunc": offunc,
+        "model": model,
         "serial": serial,
     }
 
@@ -120,14 +123,16 @@ def inspect_bay(bay_idx: int, bay_id: str) -> dict[str, Any]:
 
     dev = os.path.basename(os.path.realpath(link))
     dev_path = f"/dev/{dev}"
-    try:
-        model = open(f"/sys/block/{dev}/device/model").read().strip()
-    except OSError:
-        model = "-"
+    smart = parse_smart(dev_path)
+    model = smart.get("model") or ""
+    if not model:
+        try:
+            model = open(f"/sys/block/{dev}/device/model").read().strip()
+        except OSError:
+            model = "-"
     if model.startswith("WDC "):
         model = model[4:].strip()
 
-    smart = parse_smart(dev_path)
     status = classify(
         smart["health"],
         smart["realloc"],
@@ -139,7 +144,7 @@ def inspect_bay(bay_idx: int, bay_id: str) -> dict[str, Any]:
         "bay": bay,
         "present": True,
         "dev_path": dev_path,
-        "model": model,
         "status": status,
         **smart,
+        "model": model,
     }
