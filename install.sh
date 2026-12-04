@@ -111,7 +111,7 @@ if [ -f "${FILES_DIR}/etc/sysctl.d/99-iscsi-tuning.conf" ]; then
     sysctl --system >/dev/null 2>&1 || true
 fi
 
-# Configuracao de rede (bond0 + MTU 9000)
+# Configuracao de rede (enp3s0 + MTU 9000)
 if [ -f "${FILES_DIR}/etc/network/interfaces" ]; then
     mkdir -p /etc/network
     cp -a "${FILES_DIR}/etc/network/interfaces" /etc/network/interfaces
