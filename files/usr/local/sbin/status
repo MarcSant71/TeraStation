@@ -293,7 +293,7 @@ for p in "${sorted_bays[@]}"; do
         fi
 
         if [ "$is_rebuilding" -eq 1 ]; then
-            status_text="${YELLOW}REBUILD${NC}"
+            status_text="${YELLOW}REBUILDING${NC}"
             REBUILDING_COUNT=$((REBUILDING_COUNT + 1))
             REBUILDING_DISKS+=("$disk_label")
             [ "$is_os_rebuilding" -eq 1 ] && OS_REBUILDING_DISKS+=("$disk_label")
@@ -420,7 +420,7 @@ for md, vtype, level, info in specs:
     if (md == "md2" and degraded >= 2) or active == 0:
         st, col = "FAILED", "RED"
     elif action in ("recover", "resync") or (degraded > 0 and has_spare):
-        st, col = ("REBUILD" if action == "recover" or has_spare else action.upper()), "YELLOW"
+        st, col = ("REBUILDING" if action == "recover" or has_spare else action.upper()), "YELLOW"
     elif degraded > 0:
         st, col = "DEGRADED", "RED"
     elif action != "idle":
