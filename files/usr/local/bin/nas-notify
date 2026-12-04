@@ -8,11 +8,6 @@ import sys
 import urllib.request
 
 CONF_PATH = "/etc/terastation-notify.conf"
-ARRAY_TYPES = {
-    "/dev/md0": "OS",
-    "/dev/md1": "OS",
-    "/dev/md2": "ARRAY",
-}
 MDADM_EVENTS = {
     "DegradedArray",
     "DeviceDisappeared",
@@ -98,8 +93,6 @@ def format_message(args: list[str]) -> str:
     if is_mdadm_event(args[0]):
         label = format_mdadm_event(args[0])
         array = args[1].replace("/dev/md/", "/dev/md") if len(args) > 1 else ""
-        if array in ARRAY_TYPES:
-            array = f"{ARRAY_TYPES[array]} ({array})"
         device = args[2] if len(args) > 2 else ""
         details = " ".join(p for p in (array, device) if p)
         return f"{label}: {details}".strip()
