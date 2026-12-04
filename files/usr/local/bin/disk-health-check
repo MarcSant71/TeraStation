@@ -77,7 +77,7 @@ def main() -> int:
         if prev is None:
             if cur["status"] != "HEALTHY":
                 notify(
-                    f"{cur['status']}: Disk Health {info['bay']} ({fmt_counters(cur)})"
+                    f"{cur['status']}: {info['dev_path']} ({info['bay']}) {fmt_counters(cur)}"
                 )
             state[key] = cur
             changed = True
@@ -94,14 +94,14 @@ def main() -> int:
         if cur["status"] != prev_status:
             extra = f" [{', '.join(increased)}]" if increased else ""
             notify(
-                f"{cur['status']}: Disk Health {info['bay']} "
-                f"({prev_status} -> {cur['status']}, {fmt_counters(cur)}){extra}"
+                f"{cur['status']}: {info['dev_path']} ({info['bay']}) "
+                f"{prev_status} -> {cur['status']}, {fmt_counters(cur)}{extra}"
             )
             state[key] = cur
             changed = True
         elif increased:
             notify(
-                f"{cur['status']}: Disk Health {info['bay']} ({', '.join(increased)})"
+                f"{cur['status']}: {info['dev_path']} ({info['bay']}) {', '.join(increased)}"
             )
             state[key] = cur
             changed = True
