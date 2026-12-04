@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Periodic SMART disk health check with Telegram alerts on state/counter changes."""
 
+from datetime import datetime
 import json
 import os
 import subprocess
@@ -10,7 +11,9 @@ sys.path.insert(0, "/usr/local/lib/terastation")
 import disk_health
 
 STATE_PATH = "/var/lib/smartmontools/disk-health.json"
+ALERT_DIR = "/var/lib/smartmontools/alerts"
 NOTIFY_BIN = "/usr/local/bin/nas-notify"
+SEVERITY = {"HEALTHY": 0, "WARNING": 1, "CRITICAL": 2, "FAILED": 3}
 TRACKED_COUNTERS = (
     ("realloc", "REALLOC"),
     ("pend", "PEND"),
@@ -42,6 +45,24 @@ def notify(message: str) -> None:
         subprocess.run([NOTIFY_BIN, message], check=False)
 
 
+def record_alert(alert_key: str, reason: str) -> None:
+    """Write SMART alert file consumed by LCD monitor and status -a."""
+    try:
+        os.makedirs(ALERT_DIR, exist_ok=True)
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        with open(os.path.join(ALERT_DIR, alert_key), "w", encoding="utf-8") as f:
+            f.write(f"{reason} ({stamp})\n")
+    except OSError:
+        pass
+
+
+def clear_alert(alert_key: str) -> None:
+    try:
+        os.remove(os.path.join(ALERT_DIR, alert_key))
+    except OSError:
+        pass
+
+
 def fmt_counters(info: dict) -> str:
     parts = [
         f"REALLOC={info['realloc'] if info['realloc'] is not None else '-'}",
@@ -63,6 +84,9 @@ def main() -> int:
             continue
 
         key = info.get("serial") or info["bay"]
+        alert_key = (
+            info.get("serial") or os.path.basename(info["dev_path"])
+        ).replace(" ", "")
         prev = state.get(key)
         cur = {
             "bay": info["bay"],
@@ -79,6 +103,7 @@ def main() -> int:
                 notify(
                     f"{cur['status']}: {info['dev_path']} ({info['bay']}) {fmt_counters(cur)}"
                 )
+                record_alert(alert_key, f"{cur['status']}: {fmt_counters(cur)}")
             state[key] = cur
             changed = True
             continue
@@ -97,12 +122,17 @@ def main() -> int:
                 f"{cur['status']}: {info['dev_path']} ({info['bay']}) "
                 f"{prev_status} -> {cur['status']}, {fmt_counters(cur)}{extra}"
             )
+            if SEVERITY.get(cur["status"], 1) > SEVERITY.get(prev_status, 0):
+                record_alert(alert_key, f"{cur['status']}: {fmt_counters(cur)}")
+            elif cur["status"] == "HEALTHY":
+                clear_alert(alert_key)
             state[key] = cur
             changed = True
         elif increased:
             notify(
                 f"{cur['status']}: {info['dev_path']} ({info['bay']}) {', '.join(increased)}"
             )
+            record_alert(alert_key, f"{cur['status']}: {', '.join(increased)}")
             state[key] = cur
             changed = True
         elif prev != cur:
