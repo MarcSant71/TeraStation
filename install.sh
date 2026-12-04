@@ -175,12 +175,14 @@ cp -a "${FILES_DIR}/etc/systemd/system/lcd_monitor.service" /etc/systemd/system/
 cp -a "${FILES_DIR}/etc/systemd/system/hotswap.service" /etc/systemd/system/
 cp -a "${FILES_DIR}/etc/systemd/system/disk-health.service" /etc/systemd/system/
 cp -a "${FILES_DIR}/etc/systemd/system/disk-health.timer" /etc/systemd/system/
+cp -a "${FILES_DIR}/etc/systemd/system/nas-boot-notify.service" /etc/systemd/system/
+cp -a "${FILES_DIR}/etc/systemd/system/nas-shutdown-notify.service" /etc/systemd/system/
 
-chmod 644 /etc/systemd/system/micon_boot.service /etc/systemd/system/lcd_monitor.service /etc/systemd/system/hotswap.service /etc/systemd/system/disk-health.service /etc/systemd/system/disk-health.timer
+chmod 644 /etc/systemd/system/micon_boot.service /etc/systemd/system/lcd_monitor.service /etc/systemd/system/hotswap.service /etc/systemd/system/disk-health.service /etc/systemd/system/disk-health.timer /etc/systemd/system/nas-boot-notify.service /etc/systemd/system/nas-shutdown-notify.service
 
 systemctl daemon-reload
-systemctl enable micon_boot.service lcd_monitor.service hotswap.service
-systemctl enable --now disk-health.timer 2>/dev/null || true
+systemctl enable micon_boot.service lcd_monitor.service hotswap.service nas-boot-notify.service
+systemctl enable --now disk-health.timer nas-shutdown-notify.service 2>/dev/null || true
 
 # Configura e habilita monitoramento SMART dos discos (smartmontools)
 if [ -f "${FILES_DIR}/etc/smartd.conf" ]; then

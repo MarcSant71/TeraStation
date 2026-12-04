@@ -1,0 +1,10 @@
+[Unit]
+Description=Send Telegram notification on NAS startup
+After=network.target networking.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nas-notify "TeraStation: Online (boot)"
+
+[Install]
+WantedBy=multi-user.target

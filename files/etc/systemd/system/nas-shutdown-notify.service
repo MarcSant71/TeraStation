@@ -1,0 +1,14 @@
+[Unit]
+Description=Send Telegram notification on NAS shutdown or reboot
+After=network.target networking.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=NAS_NOTIFY_RETRIES=2
+Environment=NAS_NOTIFY_TIMEOUT=5
+ExecStart=/bin/true
+ExecStop=/bin/sh -c 'if systemctl list-jobs 2>/dev/null | grep -q "reboot.target.*start"; then /usr/local/bin/nas-notify "TeraStation: Rebooting"; else /usr/local/bin/nas-notify "TeraStation: Shutting down"; fi'
+
+[Install]
+WantedBy=multi-user.target
