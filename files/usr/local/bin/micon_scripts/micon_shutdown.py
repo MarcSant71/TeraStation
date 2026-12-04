@@ -5,6 +5,9 @@ Symlinked to /lib/systemd/system-shutdown/micon_shutdown
 Executed by systemd-shutdown at the very end of shutdown/reboot after all filesystems are unmounted.
 """
 
+import fcntl
+import glob
+import os
 import sys
 import time
 
@@ -12,6 +15,44 @@ sys.path.append("/usr/local/bin/micon_scripts")
 import libmicon
 
 MICON_PORT = "/dev/ttyS1"
+HDIO_DRIVE_CMD = 0x031F
+ATA_FLUSH_CACHE_EXT = 0xEA
+ATA_FLUSH_CACHE = 0xE7
+ATA_STANDBY_IMMEDIATE = 0xE0
+
+
+def park_disks():
+    """Flush write caches and park/spin down all SATA disks before ATX power cut."""
+    try:
+        os.sync()
+    except OSError:
+        pass
+
+    parked = 0
+    for dev in sorted(glob.glob("/dev/sd[a-z]")):
+        fd = None
+        try:
+            fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                fcntl.ioctl(fd, HDIO_DRIVE_CMD, bytearray([ATA_FLUSH_CACHE_EXT, 0, 0, 0]))
+            except OSError:
+                try:
+                    fcntl.ioctl(fd, HDIO_DRIVE_CMD, bytearray([ATA_FLUSH_CACHE, 0, 0, 0]))
+                except OSError:
+                    pass
+            fcntl.ioctl(fd, HDIO_DRIVE_CMD, bytearray([ATA_STANDBY_IMMEDIATE, 0, 0, 0]))
+            parked += 1
+        except OSError:
+            pass
+        finally:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+    if parked:
+        time.sleep(2.0)
 
 
 def shutdownV2(port, action):
@@ -51,7 +92,10 @@ def shutdownV2(port, action):
         # 5. Extinguish LCD backlight (+5VSB standby rail)
         micon.set_lcd_brightness(libmicon.LCD_BRIGHT_OFF)
 
-        # 6. Issue hardware power off to Micon (cuts ATX PSU main power)
+        # 6. Flush caches and cleanly park SATA disk heads before ATX power cut
+        park_disks()
+
+        # 7. Issue hardware power off to Micon (cuts ATX PSU main power)
         if "TS-XEL" in micon_version:
             micon.send_write_cmd(1, libmicon.power_state, 0x00)
             micon.send_write_cmd(0, libmicon.reboot)
@@ -78,6 +122,7 @@ def shutdownV3(port, action):
     try:
         micon = libmicon.micon_api_v3(port)
         if action in ["halt", "poweroff"]:
+            park_disks()
             micon.send_miconv3("SHUTDOWN")
         else:
             micon.send_miconv3("REBOOT")
