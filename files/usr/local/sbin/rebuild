@@ -550,6 +550,10 @@ if [ "$(cat /sys/block/md2/md/sync_action 2>/dev/null)" == "resync" ]; then
 fi
 step_ok
 
+# Refresh smartd device list and disk-health baseline so hot-swapped drives are monitored immediately
+systemctl restart smartmontools.service >/dev/null 2>&1 || true
+systemctl start disk-health.service >/dev/null 2>&1 || true
+
 echo ""
 echo -e "${GREEN}---------------------------------[ COMPLETE ]---------------------------------${NC}"
 echo -e "${GREEN}${BOLD}  PROCESS COMPLETED! DISK RE-INTEGRATED SUCCESSFULLY${NC}"

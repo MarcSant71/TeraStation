@@ -77,6 +77,7 @@ def fmt_counters(info: dict) -> str:
 def main() -> int:
     state = load_state(STATE_PATH)
     changed = False
+    seen_keys: set[str] = set()
 
     for idx, bay_id in enumerate(disk_health.detect_bays(), 1):
         info = disk_health.inspect_bay(idx, bay_id)
@@ -84,6 +85,7 @@ def main() -> int:
             continue
 
         key = info.get("serial") or info["bay"]
+        seen_keys.add(key)
         alert_key = (
             info.get("serial") or os.path.basename(info["dev_path"])
         ).replace(" ", "")
@@ -137,6 +139,12 @@ def main() -> int:
             changed = True
         elif prev != cur:
             state[key] = cur
+            changed = True
+
+    if seen_keys:
+        stale = [k for k in state if k not in seen_keys]
+        for k in stale:
+            del state[k]
             changed = True
 
     if changed or not os.path.isfile(STATE_PATH):
