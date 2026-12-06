@@ -74,22 +74,55 @@ def is_mdadm_event(arg: str) -> bool:
     )
 
 
-def is_rebuilding(array_arg: str) -> bool:
-    """Return True if the target md array currently has an active recovery."""
+def normalize_md_name(array_arg: str) -> str:
+    """Return kernel md device name (e.g. md2) from an mdadm path argument."""
     md_name = array_arg.replace("/dev/md/", "/dev/md").rsplit("/", 1)[-1]
-    if not md_name.startswith("md"):
-        return False
+    return md_name if md_name.startswith("md") else ""
+
+
+def get_sync_action(array_arg: str) -> str:
+    """Return current /sys/block/<md>/md/sync_action string, or empty string."""
+    md_name = normalize_md_name(array_arg)
+    if not md_name:
+        return ""
     sync_path = f"/sys/block/{md_name}/md/sync_action"
     try:
         with open(sync_path, "r", encoding="utf-8") as f:
-            return f.read().strip() == "recover"
+            return f.read().strip()
     except OSError:
-        return False
+        return ""
 
 
-def format_mdadm_event(event: str) -> str:
-    """Format mdadm event names into readable labels."""
-    if event.startswith("Rebuild") and event[7:].isdigit():
+def is_rebuilding(array_arg: str) -> bool:
+    """Return True if the target md array currently has an active recovery."""
+    return get_sync_action(array_arg) == "recover"
+
+
+def format_mdadm_event(event: str, array_arg: str = "") -> str:
+    """Format mdadm event names, distinguishing scheduled checkarray from rebuild."""
+    md_name = normalize_md_name(array_arg)
+    flag_path = f"/run/nas-notify-check-{md_name}" if md_name else ""
+    is_progress = event.startswith("Rebuild") and event[7:].isdigit()
+
+    if event == "RebuildStarted" or is_progress:
+        if get_sync_action(array_arg) == "check":
+            if flag_path:
+                try:
+                    open(flag_path, "a", encoding="utf-8").close()
+                except OSError:
+                    pass
+            return "CheckStarted" if event == "RebuildStarted" else f"Check {event[7:]}"
+    elif event == "RebuildFinished":
+        was_check = bool(flag_path and os.path.isfile(flag_path))
+        if was_check:
+            try:
+                os.remove(flag_path)
+            except OSError:
+                pass
+        if get_sync_action(array_arg) == "check" or was_check:
+            return "CheckFinished"
+
+    if is_progress:
         return f"Rebuild {event[7:]}"
     return event
 
@@ -99,8 +132,9 @@ def format_message(args: list[str]) -> str:
     if not args:
         return "Alert triggered (no details)"
     if is_mdadm_event(args[0]):
-        label = format_mdadm_event(args[0])
-        array = args[1].replace("/dev/md/", "/dev/md") if len(args) > 1 else ""
+        array_raw = args[1] if len(args) > 1 else ""
+        label = format_mdadm_event(args[0], array_raw)
+        array = array_raw.replace("/dev/md/", "/dev/md")
         if array in ARRAY_TYPES:
             array = f"{array} ({ARRAY_TYPES[array]})"
         device = args[2] if len(args) > 2 else ""
