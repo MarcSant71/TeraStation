@@ -13,7 +13,7 @@ CONF_PATH = "/etc/terastation-notify.conf"
 ARRAY_TYPES = {
     "/dev/md0": "OS",
     "/dev/md1": "OS",
-    "/dev/md2": "ARRAY",
+    "/dev/md2": "DATA",
 }
 MDADM_EVENTS = {
     "DegradedArray",
