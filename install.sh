@@ -231,8 +231,9 @@ if [ -f "${FILES_DIR}/etc/rtslib-fb-target/saveconfig.json" ]; then
     fi
 fi
 
-# 7. Login Interativo (.bashrc)
+# 7. Login Interativo (.bashrc e /etc/motd)
 echo "[7/7] Configurando exibicao de status no login interativo..."
+: > /etc/motd
 if id marcsant &>/dev/null; then
     USER_HOME="/home/marcsant"
     if [ -f "${USER_HOME}/.bashrc" ] && ! grep -q "status on interactive login" "${USER_HOME}/.bashrc"; then
