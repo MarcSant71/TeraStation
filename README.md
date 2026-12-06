@@ -58,7 +58,7 @@ A complete RAID management, SMART monitoring, hardware control, and iSCSI storag
 ### 3. Unified SMART Health, Scrubbing & Telegram Alerts
 * **Hourly Baseline Check (`disk-health.timer` / `disk-health-check`):** Uses the same `disk_health.py` logic as `status -d`, tracks per-serial baselines in `/var/lib/smartmontools/disk-health.json`, prunes removed drives, and triggers Telegram alerts + `/var/lib/smartmontools/alerts/<SERIAL>` (blinking front INFO LED and `ALERT` in `status -a`) only on status transitions or counter increases (`REALLOC`, `PEND`, `UNCORR`, `OFFUNC`).
 * **`smartd` (`/etc/smartd.conf`):** Scoped cleanly to overall SMART failure (`-H`), self-test failures (`-l selftest`), drive temperature (`-W 4,45,50`), and weekly short self-tests (Sundays at 03:00), without skipping drives for standby.
-* **Monthly RAID Scrub (`/etc/cron.d/mdadm`):** Runs `checkarray` on the 1st Sunday of each month at 00:00 in idle I/O priority to verify and repair parity across `md0`/`md1`/`md2`.
+* **Quarterly RAID Scrub (`/etc/cron.d/mdadm`):** Runs `checkarray` on the 1st Sunday of each quarter (Jan, Apr, Jul, Oct at 00:00) in idle I/O priority to verify and repair parity across `md0`/`md1`/`md2`.
 * **Telegram Notifier (`nas-notify`):**
   * Formats `mdadm --monitor` events with volume role (`OS` / `DATA`) and distinguishes scheduled parity checks (`CheckStarted`, `Check NN`, `CheckFinished`) from actual disk rebuilds (`RebuildStarted`, `Rebuild NN`, `RebuildFinished`).
   * Retries transient DNS/network errors at boot (up to 60s) without blocking systemd or network startup.
@@ -156,7 +156,7 @@ A complete RAID management, SMART monitoring, hardware control, and iSCSI storag
 ├── readme.txt                               # Concise disaster recovery quick-reference
 └── files/
     ├── etc/
-    │   ├── cron.d/mdadm                     # Monthly checkarray scrub (1st Sunday, 00:00)
+    │   ├── cron.d/mdadm                     # Quarterly checkarray scrub (1st Sun Jan/Apr/Jul/Oct, 00:00)
     │   ├── default/grub                     # 1-second GRUB timeout
     │   ├── initramfs-tools/                 # Early LCD splash hook
     │   ├── modules                          # Kernel modules (it87ts, gpio-ich, gpio-it87, pinctrl-dnv)

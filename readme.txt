@@ -31,7 +31,7 @@ The install.sh script automatically deploys:
 - Shared SMART classifier (/usr/local/lib/terastation/disk_health.py)
 - Hourly SMART baseline monitor (disk-health.timer -> Telegram + front INFO LED)
 - smartd config (-H, selftest, temp, weekly short test) & 20terastation-alert
-- Monthly RAID parity check (/etc/cron.d/mdadm) & mdadm --monitor -> nas-notify
+- Quarterly RAID parity check (/etc/cron.d/mdadm) & mdadm --monitor -> nas-notify
 - Boot/reboot/shutdown Telegram hooks (nas-boot-notify, nas-shutdown-notify)
 - MICON daemons (LCD status/rebuild progress, per-bay LEDs, clean SATA disk park)
 - Early initramfs LCD splash ('Loading OS...') and 1s GRUB timeout

@@ -118,7 +118,7 @@ if [ -f "${FILES_DIR}/etc/network/interfaces" ]; then
     chmod 644 /etc/network/interfaces
 fi
 
-# Agendamento mensal do checkarray para 00:00 do 1o domingo do mes
+# Agendamento trimestral do checkarray para 00:00 do 1o domingo do trimestre (Jan/Abr/Jul/Out)
 if [ -f "${FILES_DIR}/etc/cron.d/mdadm" ]; then
     mkdir -p /etc/cron.d
     cp -a "${FILES_DIR}/etc/cron.d/mdadm" /etc/cron.d/mdadm
