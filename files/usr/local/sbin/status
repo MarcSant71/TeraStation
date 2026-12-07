@@ -78,7 +78,7 @@ if [ "$MODE" = "disks" ]; then
     echo -e "${BOLD}            TeraStation TS5800D - Disk Health & SMART Diagnostics${NC}"
     echo ""
     echo -e "${CYAN}--------------------------------[ DISK HEALTH ]--------------------------------${NC}"
-    printf "%-7s %-9s %-19s %6s %7s %4s %6s %4s %s\n" "BAY" "DISK" "MODEL" "HOURS" "REALLOC" "PEND" "UNCORR" "TEMP" "STATUS"
+    printf "%-7s %-9s %-20s %6s %7s %4s %6s %4s %s\n" "BAY" "DISK" "MODEL" "HOURS" "REALLOC" "PEND" "UNCORR" "TEMP" "STATUS"
     echo -e "-------------------------------------------------------------------------------"
     python3 - "${sorted_bays[@]}" <<'PYEOF'
 import sys
@@ -105,11 +105,11 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
     info = disk_health.inspect_bay(idx, bay_id)
     bay = info["bay"]
     if not info["present"]:
-        print(f"{bay:<7} {'[EMPTY]':<9} {'-':<19} {'-':>6} {'-':>7} {'-':>4} {'-':>6} {'-':>4} {RED}NO DISK{NC}")
+        print(f"{bay:<7} {'[EMPTY]':<9} {'-':<20} {'-':>6} {'-':>7} {'-':>4} {'-':>6} {'-':>4} {RED}NO DISK{NC}")
         failed_bays.append(bay)
         continue
 
-    model = info["model"][:19]
+    model = info["model"][:20]
     h_s = f"{info['hours']}h" if info["hours"] is not None else "-"
     r_s = str(info["realloc"]) if info["realloc"] is not None else "-"
     p_s = str(info["pend"]) if info["pend"] is not None else "-"
@@ -125,7 +125,7 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
     elif st == "WARNING":
         warning_bays.append(bay)
 
-    print(f"{bay:<7} {info['dev_path']:<9} {model:<19} {h_s:>6} {r_s:>7} {p_s:>4} {u_s:>6} {t_s:>4} {col}{st}{NC}")
+    print(f"{bay:<7} {info['dev_path']:<9} {model:<20} {h_s:>6} {r_s:>7} {p_s:>4} {u_s:>6} {t_s:>4} {col}{st}{NC}")
 
 print("-------------------------------------------------------------------------------")
 if failed_bays:
@@ -146,7 +146,7 @@ fi
 echo -e "${BOLD}            TeraStation TS5800D - Disk Map and Health Diagnostics${NC}"
 echo ""
 echo -e "${CYAN}-----------------------------------[ DISKS ]-----------------------------------${NC}"
-printf "%-7s %-10s %-6s %-20s %-16s %s\n" "BAY" "DISK" "SIZE" "MODEL" "SERIAL" "STATUS"
+printf "%-7s %-10s %-6s %-21s %-16s %s\n" "BAY" "DISK" "SIZE" "MODEL" "SERIAL" "STATUS"
 echo -e "-------------------------------------------------------------------------------"
 
 mdstat_raw=$(cat /proc/mdstat 2>/dev/null || true)
@@ -317,7 +317,7 @@ for p in "${sorted_bays[@]}"; do
             fi
         fi
 
-        printf "%-7s %-10s %-6s %-20s %-16s " "$disk_label" "$dev_path" "$size" "${model:0:19}" "${serial:0:15}"
+        printf "%-7s %-10s %-6s %-21s %-16s " "$disk_label" "$dev_path" "$size" "${model:0:20}" "${serial:0:15}"
         echo -e "$status_text"
     else
         # Determine if this empty bay was part of an active array (real failure) or simply unpopulated
@@ -327,17 +327,17 @@ for p in "${sorted_bays[@]}"; do
         fi
 
         if [ "$is_missing_member" -eq 1 ]; then
-            printf "%-7s %-10s %-6s %-20s %-16s ${RED}%s${NC}\n" "$disk_label" "[EMPTY]" "-" "-" "-" "NO DISK"
+            printf "%-7s %-10s %-6s %-21s %-16s ${RED}%s${NC}\n" "$disk_label" "[EMPTY]" "-" "-" "-" "NO DISK"
             EMPTY_DISKS+=("$disk_label")
             FAILED_COUNT=$((FAILED_COUNT + 1))
         else
-            printf "%-7s %-10s %-6s %-20s %-16s ${CYAN}%s${NC}\n" "$disk_label" "[EMPTY]" "-" "-" "-" "UNPOPULATED"
+            printf "%-7s %-10s %-6s %-21s %-16s ${CYAN}%s${NC}\n" "$disk_label" "[EMPTY]" "-" "-" "-" "UNPOPULATED"
         fi
     fi
 done
 
 echo -e "${CYAN}----------------------------------[ VOLUMES ]----------------------------------${NC}"
-printf "%-7s %-10s %-6s %-20s %-16s %s\n" "TYPE" "DEVICE" "SIZE" "ARRAY" "INFO" "STATUS"
+printf "%-7s %-10s %-6s %-21s %-16s %s\n" "TYPE" "DEVICE" "SIZE" "ARRAY" "INFO" "STATUS"
 echo -e "-------------------------------------------------------------------------------"
 
 volumes_rows=$(python3 - << 'EOF'
@@ -413,7 +413,7 @@ while IFS='|' read -r _vt _vd _vs _va _vi _vst _vcol; do
         RED)    _vc="$RED" ;;
         *)      _vc="$NC" ;;
     esac
-    printf "%-7s %-10s %-6s %-20s %-16s ${_vc}%s${NC}\n" "$_vt" "$_vd" "$_vs" "$_va" "$_vi" "$_vst"
+    printf "%-7s %-10s %-6s %-21s %-16s ${_vc}%s${NC}\n" "$_vt" "$_vd" "$_vs" "$_va" "$_vi" "$_vst"
 done <<< "$volumes_rows"
 echo -e "-------------------------------------------------------------------------------"
 
