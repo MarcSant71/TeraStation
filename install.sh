@@ -27,7 +27,7 @@ echo ""
 # 1. Dependencias recomendadas
 echo "[1/7] Verificando pacotes recomendados..."
 PKGS_MISSING=""
-for pkg in python3 smartmontools hdparm lm-sensors ifenslave targetcli-fb mdadm; do
+for pkg in python3 smartmontools hdparm lm-sensors ifenslave targetcli-fb mdadm ethtool; do
     if ! dpkg -s "$pkg" &>/dev/null; then
         PKGS_MISSING="$PKGS_MISSING $pkg"
     fi
