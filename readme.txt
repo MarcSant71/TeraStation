@@ -37,7 +37,7 @@ The install.sh script automatically deploys:
 - Early initramfs LCD splash ('Loading OS...') and 1s GRUB timeout
 - Power button double-press safety protection (HandlePowerKey=ignore)
 - Dual-NIC allow-hotplug DHCP + Jumbo Frames MTU 9000 (/etc/network/interfaces)
-- MDADM stripe_cache_size=2048 udev rule & iSCSI TCP sysctl tuning
+- MDADM stripe_cache_size=16384 udev rule & iSCSI TCP sysctl tuning
 - Thermal sensors (/etc/sensors.d/it8721.conf) & kernel modules (/etc/modules)
 - Persistent LIO iSCSI Target LUN (/dev/md2) with BUFFALO Storage identity
 

@@ -8,14 +8,14 @@ auto lo
 iface lo inet loopback
 
 # Both NICs enabled via hotplug with DHCP and Jumbo Frames (MTU 9000)
-# e1000e RX/TX rings raised from 256 to 4096 descriptors to stop rx_missed_errors (TCP retransmit dips) under iSCSI load
+# e1000e RX/TX rings raised from 256 to 1024 descriptors: stops rx_missed_errors under iSCSI load (4096 measured worse on the Atom: more dips)
 # Plugging either LAN port brings it up automatically without delaying boot when one is unplugged.
 allow-hotplug enp3s0
 iface enp3s0 inet dhcp
     post-up /sbin/ip link set dev $IFACE mtu 9000
-    post-up /usr/sbin/ethtool -G $IFACE rx 4096 tx 4096 || true
+    post-up /usr/sbin/ethtool -G $IFACE rx 1024 tx 1024 || true
 
 allow-hotplug enp4s0
 iface enp4s0 inet dhcp
     post-up /sbin/ip link set dev $IFACE mtu 9000
-    post-up /usr/sbin/ethtool -G $IFACE rx 4096 tx 4096 || true
+    post-up /usr/sbin/ethtool -G $IFACE rx 1024 tx 1024 || true

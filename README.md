@@ -41,8 +41,8 @@ A complete RAID management, SMART monitoring, hardware control, and iSCSI storag
 
 ### 1. Native Mainline MDADM Storage & Direct LIO iSCSI
 * **OS Redundancy:** Root (`/dev/md0`) and Swap (`/dev/md1`) mirrored in RAID-1 across all bays, with GRUB installed on every drive so the appliance boots from any surviving bay.
-* **Data Array (`/dev/md2`):** 8-bay native Linux MDADM RAID-5 (`512K` chunk, internal write-intent bitmap) tuned via persistent `udev` rule (`/etc/udev/rules.d/99-md-tuning.rules`, `stripe_cache_size=2048`).
-* **Direct Raw Block LIO iSCSI:** Exposes `/dev/md2` directly as a kernel LIO `block` LUN (`write_back=false`, `optimal_sectors=2048`, `queue_depth=128`, `is_nonrot=0`) with TCP buffer tuning (`/etc/sysctl.d/99-iscsi-tuning.conf`), strict LUN ACL masking (`generate_node_acls=0`), and custom SCSI identity (`BUFFALO Storage SCSI Disk Device` via `rtslib_fb/tcm.py`).
+* **Data Array (`/dev/md2`):** 8-bay native Linux MDADM RAID-5 (`512K` chunk, internal write-intent bitmap) tuned via persistent `udev` rule (`/etc/udev/rules.d/99-md-tuning.rules`, `stripe_cache_size=16384`).
+* **Buffered LIO iSCSI:** Exposes `/dev/md2` as a kernel LIO `fileio` LUN with write-back (`write_back=true`, `emulate_write_cache=1`, `optimal_sectors=16384`, `queue_depth=128`, `is_nonrot=0`). Do not switch to `block`: without the page cache, small initiator writes (~24 KB) hit the 3.5 MiB RAID-5 stripe as read-modify-write and throughput drops from ~90 MB/s to ~25 MB/s (measured on 2026-12-16). Includes TCP buffer tuning (`/etc/sysctl.d/99-iscsi-tuning.conf`), strict LUN ACL masking (`generate_node_acls=0`), and custom SCSI identity (`BUFFALO Storage SCSI Disk Device` via `rtslib_fb/tcm.py`).
 * **Zero-Taint Kernel:** Runs 100% on signed Debian mainline kernel drivers (`/proc/sys/kernel/tainted = 0`) with a minimal memory footprint suited for 2 GB RAM.
 
 ### 2. Disk Management CLI (`status`, `rebuild`, and Man Pages)
@@ -171,7 +171,7 @@ A complete RAID management, SMART monitoring, hardware control, and iSCSI storag
     │   │   ├── logind.conf.d/               # HandlePowerKey=ignore
     │   │   └── system/                      # lcd_monitor, micon_boot, hotswap, disk-health,
     │   │                                    # nas-boot-notify, nas-shutdown-notify units
-    │   └── udev/rules.d/99-md-tuning.rules  # md2 stripe_cache_size=2048
+    │   └── udev/rules.d/99-md-tuning.rules  # md2 stripe_cache_size=16384
     └── usr/local/
         ├── bin/
         │   ├── disk-health-check            # Hourly SMART baseline checker -> Telegram + alerts
