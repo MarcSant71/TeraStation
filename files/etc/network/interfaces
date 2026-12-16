@@ -8,14 +8,13 @@ auto lo
 iface lo inet loopback
 
 # Both NICs enabled via hotplug with DHCP and Jumbo Frames (MTU 9000)
-# e1000e RX/TX rings raised from 256 to 1024 descriptors: stops rx_missed_errors under iSCSI load (4096 measured worse on the Atom: more dips)
+# e1000e RX/TX rings stay at the driver default (256): A/B tests under sustained iSCSI writes gave
+# 256 = 90.7 MB/s, 1024 = 90.3 MB/s, 4096 = 85.5 MB/s with more dips on the Atom (2026-12-16)
 # Plugging either LAN port brings it up automatically without delaying boot when one is unplugged.
 allow-hotplug enp3s0
 iface enp3s0 inet dhcp
     post-up /sbin/ip link set dev $IFACE mtu 9000
-    post-up /usr/sbin/ethtool -G $IFACE rx 1024 tx 1024 || true
 
 allow-hotplug enp4s0
 iface enp4s0 inet dhcp
     post-up /sbin/ip link set dev $IFACE mtu 9000
-    post-up /usr/sbin/ethtool -G $IFACE rx 1024 tx 1024 || true
