@@ -147,7 +147,9 @@ PYEOF
         if [ "$degraded" != "0" ]; then
             state="degraded"
         fi
-        printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$action" "$mismatch" "$prog"
+        local display_action="$action"
+        [ "$action" = "check" ] && display_action="running"
+        printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$display_action" "$mismatch" "$prog"
     done
     if [ -n "$_out_var" ]; then
         printf -v "$_out_var" "%d" "$any_active"
