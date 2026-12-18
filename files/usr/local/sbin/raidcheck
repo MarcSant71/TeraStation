@@ -32,7 +32,7 @@ fi
 
 ACTION="${1:-status}"
 case "$ACTION" in
-    start|status|stop|--boot-resume|--shutdown-save) ;;
+    start|status|stop|--boot-resume|--shutdown-save|--run-queue) ;;
     *)
         echo -e "${RED}ERROR:${NC} Unknown option '${ACTION}'."
         usage
@@ -128,6 +128,7 @@ PYEOF
 }
 
 stop_coordinator() {
+    systemctl stop raidcheck-queue.service >/dev/null 2>&1 || true
     if [ -f "$PID_FILE" ]; then
         local pid
         pid=$(cat "$PID_FILE" 2>/dev/null || true)
@@ -206,24 +207,12 @@ start_checks() {
         fi
 
         if [ "${#coord_list[@]}" -gt 1 ]; then
-            nohup bash -c '
-                pid_file="$1"; shift
-                echo $$ > "$pid_file"
-                trap "rm -f \"$pid_file\"" EXIT
-                prev="$1"; shift
-                for next in "$@"; do
-                    while [ "$(cat "/sys/block/${prev}/md/sync_action" 2>/dev/null || echo idle)" != "idle" ]; do
-                        sleep 2
-                    done
-                    deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
-                    act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
-                    if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
-                        echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
-                        echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
-                    fi
-                    prev="$next"
-                done
-            ' _ "$PID_FILE" "${coord_list[@]}" </dev/null >/dev/null 2>&1 &
+            if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+                systemctl stop raidcheck-queue.service >/dev/null 2>&1 || true
+                systemd-run --unit=raidcheck-queue --collect --quiet /usr/local/sbin/raidcheck --run-queue "${coord_list[@]}" >/dev/null 2>&1 || true
+            else
+                nohup /usr/local/sbin/raidcheck --run-queue "${coord_list[@]}" </dev/null >/dev/null 2>&1 &
+            fi
         fi
     fi
 
@@ -378,25 +367,35 @@ PYEOF
     echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null || return 0
 
     if [ "${#to_resume[@]}" -gt 1 ]; then
-        nohup bash -c '
-            pid_file="$1"; shift
-            echo $$ > "$pid_file"
-            trap "rm -f \"$pid_file\"" EXIT
-            prev="$1"; shift
-            for next in "$@"; do
-                while [ "$(cat "/sys/block/${prev}/md/sync_action" 2>/dev/null || echo idle)" != "idle" ]; do
-                    sleep 2
-                done
-                deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
-                act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
-                if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
-                    echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
-                    echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
-                fi
-                prev="$next"
-            done
-        ' _ "$PID_FILE" "${to_resume[@]}" </dev/null >/dev/null 2>&1 &
+        if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+            systemctl stop raidcheck-queue.service >/dev/null 2>&1 || true
+            systemd-run --unit=raidcheck-queue --collect --quiet /usr/local/sbin/raidcheck --run-queue "${to_resume[@]}" >/dev/null 2>&1 || true
+        else
+            nohup /usr/local/sbin/raidcheck --run-queue "${to_resume[@]}" </dev/null >/dev/null 2>&1 &
+        fi
     fi
+}
+
+run_queue() {
+    shift || true
+    [ "$#" -gt 1 ] || return 0
+    echo $$ > "$PID_FILE"
+    trap 'rm -f "$PID_FILE"' EXIT
+    local prev="$1"
+    shift
+    for next in "$@"; do
+        while [ "$(cat "/sys/block/${prev}/md/sync_action" 2>/dev/null || echo idle)" != "idle" ]; do
+            sleep 2
+        done
+        local deg act
+        deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
+        act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
+        if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
+            echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
+            echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
+        fi
+        prev="$next"
+    done
 }
 
 if [ "$ACTION" = "--shutdown-save" ]; then
@@ -404,6 +403,9 @@ if [ "$ACTION" = "--shutdown-save" ]; then
     exit 0
 elif [ "$ACTION" = "--boot-resume" ]; then
     boot_resume
+    exit 0
+elif [ "$ACTION" = "--run-queue" ]; then
+    run_queue "$@"
     exit 0
 fi
 
