@@ -91,11 +91,16 @@ if not m:
     print("active")
 else:
     blk = m.group(0)
-    pct = re.search(r'([0-9\.]+%)', blk)
-    fin = re.search(r'finish=([0-9\.]+min)', blk)
-    spd = re.search(r'speed=([0-9A-Za-z/]+)', blk)
-    parts = [p.group(1) for p in (pct, fin, spd) if p]
-    print(" ".join(parts) if parts else "active")
+    if "DELAYED" in blk:
+        print("queued (delayed)")
+    elif "PENDING" in blk:
+        print("queued (pending)")
+    else:
+        pct = re.search(r'([0-9\.]+%)', blk)
+        fin = re.search(r'finish=([0-9\.]+min)', blk)
+        spd = re.search(r'speed=([0-9A-Za-z/]+)', blk)
+        parts = [p.group(1) for p in (pct, fin, spd) if p]
+        print(" ".join(parts) if parts else "active")
 PYEOF
 )
         fi
