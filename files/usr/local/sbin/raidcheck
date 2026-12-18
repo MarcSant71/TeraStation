@@ -15,6 +15,7 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 ARRAYS=(md0 md1 md2)
+PID_FILE="/run/terastation_raidcheck.pid"
 
 usage() {
     echo -e "${BOLD}Usage:${NC} raidcheck [status|start|stop]"
@@ -67,12 +68,12 @@ show_status() {
     local mdstat_raw
     mdstat_raw=$(cat /proc/mdstat 2>/dev/null || true)
 
-    printf "%-9s %-10s %-10s %-10s %s\n" "ARRAY" "STATE" "ACTION" "MISMATCH" "PROGRESS"
+    printf "%-9s %-14s %-9s %-9s %s\n" "ARRAY" "STATE" "ACTION" "MISMATCH" "PROGRESS"
     echo "-------------------------------------------------------------------------------"
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
         if [ ! -d "$sysdir" ]; then
-            printf "%-9s %-10s %-10s %-10s %s\n" "/dev/${md}" "MISSING" "-" "-" "-"
+            printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "MISSING" "-" "-" "-"
             continue
         fi
         local state action degraded mismatch prog="-"
@@ -97,9 +98,17 @@ else:
         print("queued (pending)")
     else:
         pct = re.search(r'([0-9\.]+%)', blk)
-        fin = re.search(r'finish=([0-9\.]+min)', blk)
+        fin = re.search(r'finish=([0-9\.]+)min', blk)
         spd = re.search(r'speed=([0-9A-Za-z/]+)', blk)
-        parts = [p.group(1) for p in (pct, fin, spd) if p]
+        parts = []
+        if pct:
+            parts.append(pct.group(1))
+        if fin:
+            mins = int(round(float(fin.group(1))))
+            eta = f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{max(1, mins)}m"
+            parts.append(f"- ETA ~{eta}")
+        if spd:
+            parts.append(f"({spd.group(1)})")
         print(" ".join(parts) if parts else "active")
 PYEOF
 )
@@ -107,7 +116,7 @@ PYEOF
         if [ "$degraded" != "0" ]; then
             state="degraded"
         fi
-        printf "%-9s %-10s %-10s %-10s %s\n" "/dev/${md}" "$state" "$action" "$mismatch" "$prog"
+        printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$action" "$mismatch" "$prog"
     done
     echo "-------------------------------------------------------------------------------"
     if [ "$any_active" -eq 1 ]; then
@@ -117,8 +126,23 @@ PYEOF
     fi
 }
 
+stop_coordinator() {
+    if [ -f "$PID_FILE" ]; then
+        local pid
+        pid=$(cat "$PID_FILE" 2>/dev/null || true)
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            # Wait briefly so it cannot trigger the next array while stopping
+            sleep 0.5
+        fi
+        rm -f "$PID_FILE"
+    fi
+}
+
 start_checks() {
-    local started=0 skipped=0
+    local started=0 skipped=0 queued=0 active_prev=""
+    local -a queue=()
+
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
         local label="/dev/${md}"
@@ -137,23 +161,71 @@ start_checks() {
             skipped=$((skipped + 1))
         elif [ "$action" = "check" ]; then
             format_dot_line "$label (check already running)" "[${YELLOW}ACTIVE${NC}]"
+            active_prev="$md"
         elif [ "$action" != "idle" ]; then
             format_dot_line "$label (busy: ${action})" "[${YELLOW}SKIPPED${NC}]"
             skipped=$((skipped + 1))
-        elif [ "$state" != "clean" ] && [ "$state" != "active" ]; then
+        elif [[ ! "$state" =~ ^(clean|active|active-idle|write-pending)$ ]]; then
             format_dot_line "$label (state: ${state})" "[${YELLOW}SKIPPED${NC}]"
             skipped=$((skipped + 1))
-        elif echo check > "${sysdir}/sync_action" 2>/dev/null; then
-            format_dot_line "$label (parity check started)" "[ ${GREEN}OK${NC} ]"
-            started=$((started + 1))
         else
-            format_dot_line "$label (failed to start check)" "[${RED}FAIL${NC}]"
-            skipped=$((skipped + 1))
+            queue+=("$md")
         fi
     done
+
+    if [ "${#queue[@]}" -gt 0 ]; then
+        stop_coordinator
+        local -a coord_list=()
+        if [ -n "$active_prev" ]; then
+            local prev="$active_prev"
+            for md in "${queue[@]}"; do
+                format_dot_line "/dev/${md} (queued after ${prev})" "[${CYAN}QUEUED${NC}]"
+                queued=$((queued + 1))
+                prev="$md"
+            done
+            coord_list=("$active_prev" "${queue[@]}")
+        else
+            local first="${queue[0]}"
+            if echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null; then
+                format_dot_line "/dev/${first} (parity check started)" "[ ${GREEN}OK${NC} ]"
+                started=$((started + 1))
+                local prev="$first"
+                for md in "${queue[@]:1}"; do
+                    format_dot_line "/dev/${md} (queued after ${prev})" "[${CYAN}QUEUED${NC}]"
+                    queued=$((queued + 1))
+                    prev="$md"
+                done
+                coord_list=("${queue[@]}")
+            else
+                format_dot_line "/dev/${first} (failed to start check)" "[${RED}FAIL${NC}]"
+                skipped=$((skipped + 1))
+            fi
+        fi
+
+        if [ "${#coord_list[@]}" -gt 1 ]; then
+            nohup bash -c '
+                pid_file="$1"; shift
+                echo $$ > "$pid_file"
+                trap "rm -f \"$pid_file\"" EXIT
+                prev="$1"; shift
+                for next in "$@"; do
+                    while [ "$(cat "/sys/block/${prev}/md/sync_action" 2>/dev/null || echo idle)" != "idle" ]; do
+                        sleep 2
+                    done
+                    deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
+                    act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
+                    if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
+                        echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
+                    fi
+                    prev="$next"
+                done
+            ' _ "$PID_FILE" "${coord_list[@]}" </dev/null >/dev/null 2>&1 &
+        fi
+    fi
+
     echo "-------------------------------------------------------------------------------"
-    if [ "$started" -gt 0 ]; then
-        echo -e "${GREEN}STATUS: Parity check started (${started} array(s)). Use 'raidcheck status' to monitor.${NC}"
+    if [ "$started" -gt 0 ] || [ "$queued" -gt 0 ]; then
+        echo -e "${GREEN}STATUS: Parity check scheduled (${started} started, ${queued} queued). Use 'raidcheck status' to monitor.${NC}"
     else
         echo -e "${YELLOW}STATUS: No new checks started (${skipped} skipped).${NC}"
     fi
@@ -161,6 +233,7 @@ start_checks() {
 
 stop_checks() {
     local stopped=0
+    stop_coordinator
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
         local label="/dev/${md}"

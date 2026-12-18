@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""
+TeraStation TS5800D - Interactive Storage Management Console (curses)
+Guided TUI wrapper around status, raidcheck, and rebuild.
+"""
+
+import curses
+import glob
+import os
+import subprocess
+import sys
+
+# Reduce ncurses ESC key delay from 1000ms to 25ms
+os.environ.setdefault("ESCDELAY", "25")
+
+TITLE = "TeraStation TS5800D"
+
+ALL_BAYS = [
+    "pci-0000:00:1f.2-ata-1",
+    "pci-0000:00:1f.2-ata-2",
+    "pci-0000:00:1f.2-ata-3",
+    "pci-0000:00:1f.2-ata-4",
+    "pci-0000:00:1f.2-ata-5",
+    "pci-0000:00:1f.2-ata-6",
+    "pci-0000:01:00.0-ata-1",
+    "pci-0000:01:00.0-ata-2",
+]
+
+
+def detect_total_bays() -> int:
+    ports = glob.glob("/sys/class/ata_port/ata*")
+    return len(ports) if ports else 8
+
+
+def get_bay_device(bay_num: int) -> str:
+    idx = bay_num - 1
+    if 0 <= idx < len(ALL_BAYS):
+        link = f"/dev/disk/by-path/{ALL_BAYS[idx]}"
+        if os.path.islink(link):
+            return os.path.basename(os.path.realpath(link))
+    return "empty"
+
+
+def init_colors() -> None:
+    curses.start_color()
+    curses.use_default_colors()
+    curses.init_pair(1, curses.COLOR_CYAN, -1)     # Borders & accents
+    curses.init_pair(2, curses.COLOR_WHITE, -1)    # Normal text
+    curses.init_pair(3, curses.COLOR_BLACK, curses.COLOR_CYAN)  # Selected row
+    curses.init_pair(4, curses.COLOR_YELLOW, -1)   # Warning / prompt
+    curses.init_pair(5, curses.COLOR_RED, -1)      # Danger
+    curses.init_pair(6, curses.COLOR_GREEN, -1)    # OK / safe
+
+
+def safe_addstr(win, y: int, x: int, text: str, attr: int = 0) -> None:
+    max_y, max_x = win.getmaxyx()
+    if y < 0 or y >= max_y or x >= max_x:
+        return
+    avail = max_x - x - 1
+    if avail <= 0:
+        return
+    try:
+        win.addnstr(y, x, text, avail, attr)
+    except curses.error:
+        pass
+
+
+def draw_frame(stdscr, subtitle: str, footer: str) -> tuple[int, int, int]:
+    """Draw centered outer frame and return (top_y, left_x, inner_width)."""
+    stdscr.erase()
+    max_y, max_x = stdscr.getmaxyx()
+
+    box_w = min(72, max_x - 2)
+    box_h = min(18, max_y - 2)
+    start_x = max(1, (max_x - box_w) // 2)
+    start_y = max(1, (max_y - box_h) // 2)
+
+    border_attr = curses.color_pair(1) | curses.A_BOLD
+    title_attr = curses.color_pair(2) | curses.A_BOLD
+    sub_attr = curses.color_pair(1)
+    dim_attr = curses.color_pair(2) | curses.A_DIM
+
+    # Outer box
+    horiz = "-" * (box_w - 2)
+    safe_addstr(stdscr, start_y, start_x, f"+{horiz}+", border_attr)
+    safe_addstr(stdscr, start_y + 2, start_x, f"+{horiz}+", border_attr)
+    safe_addstr(stdscr, start_y + box_h - 3, start_x, f"+{horiz}+", border_attr)
+    safe_addstr(stdscr, start_y + box_h - 1, start_x, f"+{horiz}+", border_attr)
+
+    for row in range(start_y + 1, start_y + box_h - 1):
+        if row in (start_y + 2, start_y + box_h - 3):
+            continue
+        safe_addstr(stdscr, row, start_x, "|", border_attr)
+        safe_addstr(stdscr, row, start_x + box_w - 1, "|", border_attr)
+
+    # Header
+    safe_addstr(stdscr, start_y + 1, start_x + 3, TITLE, title_attr)
+    sub_x = start_x + box_w - len(subtitle) - 3
+    if sub_x > start_x + len(TITLE) + 4:
+        safe_addstr(stdscr, start_y + 1, sub_x, subtitle, sub_attr)
+
+    # Footer
+    safe_addstr(stdscr, start_y + box_h - 2, start_x + 3, footer, dim_attr)
+
+    return start_y + 4, start_x + 3, box_w - 6
+
+
+def run_menu(
+    stdscr,
+    subtitle: str,
+    prompt: str,
+    items: list[tuple[str, str, str]],
+    back_key: str = "back",
+) -> str:
+    """
+    Display an interactive menu and return the chosen key.
+    items: list of (key, label, description)
+    """
+    idx = 0
+    scroll = 0
+
+    while True:
+        max_y, _ = stdscr.getmaxyx()
+        box_h = min(18, max_y - 2)
+        visible_rows = max(3, box_h - 10)
+
+        if idx < scroll:
+            scroll = idx
+        elif idx >= scroll + visible_rows:
+            scroll = idx - visible_rows + 1
+
+        footer = "Up/Down: Move   Enter: Select   1-9: Quick pick   Esc: Back"
+        if back_key == "exit":
+            footer = "Up/Down: Move   Enter: Select   1-4: Quick pick   Esc/q: Exit"
+
+        top_y, left_x, inner_w = draw_frame(stdscr, subtitle, footer)
+        safe_addstr(stdscr, top_y, left_x, prompt, curses.color_pair(2))
+
+        key_w = max(len(k) for _, k, _ in items) + 2
+        list_start_y = top_y + 2
+
+        for i in range(visible_rows):
+            item_idx = scroll + i
+            if item_idx >= len(items):
+                break
+            _, label, desc = items[item_idx]
+            num_str = f"[{item_idx + 1}]"
+            prefix = ">" if item_idx == idx else " "
+            line = f"{prefix} {num_str:<4} {label:<{key_w}}{desc}"
+            line_padded = line[:inner_w].ljust(inner_w)
+
+            if item_idx == idx:
+                attr = curses.color_pair(3) | curses.A_BOLD
+            else:
+                attr = curses.color_pair(2)
+            safe_addstr(stdscr, list_start_y + i, left_x, line_padded, attr)
+
+        stdscr.refresh()
+        ch = stdscr.getch()
+
+        if ch in (curses.KEY_UP, ord("k")):
+            idx = (idx - 1) % len(items)
+        elif ch in (curses.KEY_DOWN, ord("j")):
+            idx = (idx + 1) % len(items)
+        elif ch in (curses.KEY_ENTER, 10, 13):
+            return items[idx][0]
+        elif ch == 27:  # Esc
+            return back_key
+        elif ch in (ord("q"), ord("Q")) and back_key == "exit":
+            return "exit"
+        elif ch in (ord("b"), ord("B")) and back_key == "back":
+            return "back"
+        elif ord("1") <= ch <= ord("9"):
+            num = ch - ord("1")
+            if num < len(items):
+                return items[num][0]
+
+
+def show_message(stdscr, subtitle: str, message: str, danger: bool = False) -> None:
+    top_y, left_x, inner_w = draw_frame(stdscr, subtitle, "Press Enter or Esc to continue")
+    attr = curses.color_pair(5 if danger else 4) | curses.A_BOLD
+    for offset, line in enumerate(message.splitlines()[:6]):
+        safe_addstr(stdscr, top_y + 1 + offset, left_x, line[:inner_w], attr)
+    stdscr.refresh()
+    while True:
+        ch = stdscr.getch()
+        if ch in (10, 13, 27, ord(" "), curses.KEY_ENTER):
+            return
+
+
+def confirm_dialog(
+    stdscr, subtitle: str, message: str, danger: bool = False
+) -> bool:
+    selected_yes = False
+    while True:
+        top_y, left_x, inner_w = draw_frame(
+            stdscr, subtitle, "Left/Right: Switch   Enter: Confirm   Esc: Cancel"
+        )
+        msg_attr = curses.color_pair(5 if danger else 4) | curses.A_BOLD
+        lines = message.splitlines()[:5]
+        for offset, line in enumerate(lines):
+            safe_addstr(stdscr, top_y + offset, left_x, line[:inner_w], msg_attr)
+
+        btn_y = top_y + len(lines) + 2
+        yes_attr = (
+            (curses.color_pair(3) | curses.A_BOLD)
+            if selected_yes
+            else curses.color_pair(2)
+        )
+        no_attr = (
+            (curses.color_pair(3) | curses.A_BOLD)
+            if not selected_yes
+            else curses.color_pair(2)
+        )
+
+        safe_addstr(stdscr, btn_y, left_x + 4, "  [ Yes ]  ", yes_attr)
+        safe_addstr(stdscr, btn_y, left_x + 19, "  [ No ]  ", no_attr)
+        stdscr.refresh()
+
+        ch = stdscr.getch()
+        if ch in (curses.KEY_LEFT, curses.KEY_RIGHT, 9):
+            selected_yes = not selected_yes
+        elif ch in (ord("y"), ord("Y")):
+            return True
+        elif ch in (ord("n"), ord("N"), 27):
+            return False
+        elif ch in (curses.KEY_ENTER, 10, 13):
+            return selected_yes
+
+
+def input_dialog(stdscr, subtitle: str, prompt: str) -> str | None:
+    buf = ""
+    curses.curs_set(1)
+    try:
+        while True:
+            top_y, left_x, inner_w = draw_frame(
+                stdscr, subtitle, "Enter: Submit   Esc: Cancel"
+            )
+            safe_addstr(
+                stdscr, top_y, left_x, prompt[:inner_w], curses.color_pair(5) | curses.A_BOLD
+            )
+            field_w = min(30, inner_w - 2)
+            display = buf[-field_w:].ljust(field_w)
+            safe_addstr(stdscr, top_y + 2, left_x, f"> {display}", curses.color_pair(2) | curses.A_UNDERLINE)
+            stdscr.move(top_y + 2, left_x + 2 + min(len(buf), field_w))
+            stdscr.refresh()
+
+            ch = stdscr.getch()
+            if ch in (curses.KEY_ENTER, 10, 13):
+                return buf
+            elif ch == 27:
+                return None
+            elif ch in (curses.KEY_BACKSPACE, 127, 8):
+                buf = buf[:-1]
+            elif 32 <= ch <= 126 and len(buf) < 32:
+                buf += chr(ch)
+    finally:
+        curses.curs_set(0)
+
+
+def run_external(stdscr, cmd: list[str]) -> None:
+    """Suspend curses cleanly, run command with full ANSI output, and resume."""
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        subprocess.run(["clear"], check=False)
+        subprocess.run(cmd, check=False)
+        try:
+            input("Press Enter to return to menu...")
+        except EOFError:
+            pass
+    finally:
+        curses.reset_prog_mode()
+        stdscr.refresh()
+
+
+def menu_status(stdscr) -> None:
+    items = [
+        ("array", "array (-a)", "Array and physical bay overview"),
+        ("disks", "disks (-d)", "Detailed SMART disk health per bay"),
+        ("back",  "back",       "Return to main menu"),
+    ]
+    while True:
+        choice = run_menu(stdscr, "Status", "Select diagnostics view:", items)
+        if choice == "array":
+            run_external(stdscr, ["status", "-a"])
+        elif choice == "disks":
+            run_external(stdscr, ["status", "-d"])
+        else:
+            return
+
+
+def menu_raidcheck(stdscr) -> None:
+    items = [
+        ("status", "status", "Show sync action, progress and mismatches"),
+        ("start",  "start",  "Start parity check on healthy idle arrays"),
+        ("stop",   "stop",   "Stop an active parity check"),
+        ("back",   "back",   "Return to main menu"),
+    ]
+    while True:
+        choice = run_menu(
+            stdscr, "RAID Check", "Manage RAID parity consistency check:", items
+        )
+        if choice == "status":
+            run_external(stdscr, ["raidcheck", "status"])
+        elif choice == "start":
+            if confirm_dialog(
+                stdscr,
+                "Confirm RAID Check",
+                "Start RAID parity check on all healthy idle arrays?\n\n"
+                "Note: Storage performance will be reduced while running.",
+            ):
+                run_external(stdscr, ["raidcheck", "start"])
+        elif choice == "stop":
+            if confirm_dialog(
+                stdscr,
+                "Confirm Stop",
+                "Stop active RAID parity check?\n(Active rebuilds will not be touched.)",
+            ):
+                run_external(stdscr, ["raidcheck", "stop"])
+        else:
+            return
+
+
+def menu_rebuild_bay(stdscr) -> None:
+    total_bays = detect_total_bays()
+    items = []
+    for i in range(1, total_bays + 1):
+        dev = get_bay_device(i)
+        desc = f"/dev/{dev}" if dev != "empty" else "empty (no disk detected)"
+        items.append((str(i), f"Bay {i}", desc))
+    items.append(("back", "back", "Return to rebuild menu"))
+
+    while True:
+        choice = run_menu(
+            stdscr, "Select Bay", "Select physical bay to wipe and rebuild:", items
+        )
+        if choice == "back":
+            return
+        bay_num = int(choice)
+        dev = get_bay_device(bay_num)
+        if dev == "empty":
+            show_message(
+                stdscr,
+                "Bay Empty",
+                f"Bay {bay_num} has no disk detected.\nInsert a drive before running rebuild.",
+                danger=True,
+            )
+            continue
+        if confirm_dialog(
+            stdscr,
+            "Confirm Rebuild",
+            f"WARNING: All data on Bay {bay_num} (/dev/{dev}) will be wiped\n"
+            f"and rebuilt into the RAID array.\n\nProceed with rebuild?",
+            danger=True,
+        ):
+            run_external(stdscr, ["rebuild", str(bay_num)])
+            return
+
+
+def menu_rebuild(stdscr) -> None:
+    items = [
+        ("auto", "auto", "Auto-detect and rebuild 1 failed disk"),
+        ("bay",  "bay",  "Select physical bay (1-N) to rebuild"),
+        ("init", "init", "Disaster recovery (--init-storage)"),
+        ("back", "back", "Return to main menu"),
+    ]
+    while True:
+        choice = run_menu(
+            stdscr,
+            "Rebuild & Recovery",
+            "Select disk replacement or recovery action:",
+            items,
+        )
+        if choice == "auto":
+            if confirm_dialog(
+                stdscr,
+                "Confirm Auto-Rebuild",
+                "Run automatic failed disk detection and rebuild?",
+            ):
+                run_external(stdscr, ["rebuild"])
+        elif choice == "bay":
+            menu_rebuild_bay(stdscr)
+        elif choice == "init":
+            if confirm_dialog(
+                stdscr,
+                "DANGER - Init Storage",
+                "DISASTER RECOVERY (--init-storage):\n"
+                "This will DESTROY and recreate RAID-5 /dev/md2 and the\n"
+                "iSCSI target from scratch. All data will be lost!",
+                danger=True,
+            ):
+                typed = input_dialog(
+                    stdscr,
+                    "Final Confirmation",
+                    "Type INIT in uppercase to confirm re-initialization:",
+                )
+                if typed == "INIT":
+                    run_external(stdscr, ["rebuild", "--init-storage"])
+                elif typed is not None:
+                    show_message(
+                        stdscr,
+                        "Aborted",
+                        "Confirmation text did not match 'INIT'.\nOperation cancelled.",
+                    )
+        else:
+            return
+
+
+def main(stdscr) -> None:
+    curses.curs_set(0)
+    init_colors()
+
+    items = [
+        ("status",    "status",    "Show disk map and health diagnostics"),
+        ("raidcheck", "raidcheck", "Manage RAID consistency check"),
+        ("rebuild",   "rebuild",   "Replace disk or recovery options"),
+        ("exit",      "exit",      "Return to shell"),
+    ]
+
+    while True:
+        action = run_menu(
+            stdscr,
+            "Storage Console",
+            "Use arrow keys (or 1-4) and Enter to select an action:",
+            items,
+            back_key="exit",
+        )
+        if action == "status":
+            menu_status(stdscr)
+        elif action == "raidcheck":
+            menu_raidcheck(stdscr)
+        elif action == "rebuild":
+            menu_rebuild(stdscr)
+        else:
+            break
+
+
+if __name__ == "__main__":
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("ERROR: 'menu' requires an interactive terminal.", file=sys.stderr)
+        sys.exit(1)
+    try:
+        curses.wrapper(main)
+        subprocess.run(["clear"], check=False)
+    except KeyboardInterrupt:
+        subprocess.run(["clear"], check=False)
+        sys.exit(0)

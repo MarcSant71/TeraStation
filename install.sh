@@ -52,12 +52,14 @@ cp -a "${FILES_DIR}/usr/local/sbin/status" /usr/local/sbin/status
 cp -a "${FILES_DIR}/usr/local/sbin/rebuild" /usr/local/sbin/rebuild
 cp -a "${FILES_DIR}/usr/local/sbin/clearlogs" /usr/local/sbin/clearlogs
 cp -a "${FILES_DIR}/usr/local/sbin/raidcheck" /usr/local/sbin/raidcheck
-chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs /usr/local/sbin/raidcheck
+cp -a "${FILES_DIR}/usr/local/sbin/menu" /usr/local/sbin/menu
+chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs /usr/local/sbin/raidcheck /usr/local/sbin/menu
 
 ln -sf /usr/local/sbin/status /usr/local/bin/status
 ln -sf /usr/local/sbin/rebuild /usr/local/bin/rebuild
 ln -sf /usr/local/sbin/clearlogs /usr/local/bin/clearlogs
 ln -sf /usr/local/sbin/raidcheck /usr/local/bin/raidcheck
+ln -sf /usr/local/sbin/menu /usr/local/bin/menu
 
 # Manpages (status, rebuild)
 if [ -d "${FILES_DIR}/usr/local/share/man/man8" ]; then
@@ -234,19 +236,24 @@ if [ -f "${FILES_DIR}/etc/rtslib-fb-target/saveconfig.json" ]; then
 fi
 
 # 7. Login Interativo (.bashrc e /etc/motd)
-echo "[7/7] Configurando exibicao de status no login interativo..."
+echo "[7/7] Configurando exibicao de menu interativo no login..."
 : > /etc/motd
 if id marcsant &>/dev/null; then
     USER_HOME="/home/marcsant"
-    if [ -f "${USER_HOME}/.bashrc" ] && ! grep -q "status on interactive login" "${USER_HOME}/.bashrc"; then
-        cat << 'SUBEOF' >> "${USER_HOME}/.bashrc"
+    if [ -f "${USER_HOME}/.bashrc" ]; then
+        if grep -q "status on interactive login" "${USER_HOME}/.bashrc"; then
+            sed -i 's|/usr/local/bin/status|/usr/local/bin/menu|g; s|    status$|    menu|' "${USER_HOME}/.bashrc"
+            echo "      [OK] Hook de login atualizado para abrir 'menu' no ~/.bashrc de marcsant."
+        elif ! grep -q "/usr/local/bin/menu" "${USER_HOME}/.bashrc"; then
+            cat << 'SUBEOF' >> "${USER_HOME}/.bashrc"
 
-# Show disk and storage health status on interactive login
-if [ -t 1 ] && [ -x /usr/local/bin/status ]; then
-    status
+# Show TeraStation storage menu on interactive login
+if [[ $- == *i* ]] && [ -t 0 ] && [ -t 1 ] && [ -x /usr/local/bin/menu ]; then
+    menu
 fi
 SUBEOF
-        echo "      [OK] Hook de status adicionado ao ~/.bashrc de marcsant."
+            echo "      [OK] Hook de menu adicionado ao ~/.bashrc de marcsant."
+        fi
     fi
 fi
 
