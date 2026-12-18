@@ -81,7 +81,7 @@ show_status() {
 
 print_table() {
     local _out_var="${1:-}"
-    local any_active=0 queue_active=0 found_check=0
+    local _any_active=0 queue_active=0 found_check=0
     is_queue_active && queue_active=1
     local mdstat_raw
     mdstat_raw=$(cat /proc/mdstat 2>/dev/null || true)
@@ -104,7 +104,7 @@ print_table() {
             found_check=1
         fi
         if [ "$action" != "idle" ]; then
-            any_active=1
+            _any_active=1
             prog=$(python3 - "$md" "$mdstat_raw" <<'PYEOF'
 import re, sys
 md, raw = sys.argv[1], sys.argv[2]
@@ -152,7 +152,7 @@ PYEOF
         printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$display_action" "$mismatch" "$prog"
     done
     if [ -n "$_out_var" ]; then
-        printf -v "$_out_var" "%d" "$any_active"
+        printf -v "$_out_var" "%d" "$_any_active"
     fi
 }
 
