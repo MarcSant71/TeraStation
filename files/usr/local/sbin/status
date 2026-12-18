@@ -81,10 +81,14 @@ if [ "$MODE" = "disks" ]; then
     printf "%-7s %-9s %-20s %6s %7s %4s %6s %4s %s\n" "BAY" "DISK" "MODEL" "HOURS" "REALLOC" "PEND" "UNCORR" "TEMP" "STATUS"
     echo -e "-------------------------------------------------------------------------------"
     python3 - "${sorted_bays[@]}" <<'PYEOF'
+import os
 import sys
+import textwrap
 
 sys.path.insert(0, "/usr/local/lib/terastation")
 import disk_health
+
+SMART_ALERT_DIR = "/var/lib/smartmontools/alerts"
 
 RED, MAGENTA, GREEN, YELLOW, NC = (
     "\033[1;31m",
@@ -100,6 +104,7 @@ COLORS = {
     "HEALTHY": GREEN,
 }
 failed_bays, critical_bays, warning_bays = [], [], []
+alert_details = []
 
 for idx, bay_id in enumerate(sys.argv[1:], 1):
     info = disk_health.inspect_bay(idx, bay_id)
@@ -125,6 +130,22 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
     elif st == "WARNING":
         warning_bays.append(bay)
 
+    serial_key = (info.get("serial") or "").replace(" ", "")
+    dev_name = os.path.basename(info["dev_path"])
+    for key in (serial_key, dev_name):
+        if not key:
+            continue
+        alert_path = os.path.join(SMART_ALERT_DIR, key)
+        if os.path.isfile(alert_path):
+            try:
+                with open(alert_path, "r", encoding="utf-8", errors="replace") as af:
+                    first_line = af.readline().strip()
+                if first_line:
+                    alert_details.append((bay, info["dev_path"], first_line))
+            except OSError:
+                pass
+            break
+
     print(f"{bay:<7} {info['dev_path']:<9} {model:<20} {h_s:>6} {r_s:>7} {p_s:>4} {u_s:>6} {t_s:>4} {col}{st}{NC}")
 
 print("-------------------------------------------------------------------------------")
@@ -136,6 +157,9 @@ elif warning_bays:
     print(f"{YELLOW}STATUS: WARNING {', '.join(warning_bays)}.{NC}")
 else:
     print(f"{GREEN}STATUS: Healthy - All drives passing SMART checks.{NC}")
+for bay, dev_path, msg in alert_details:
+    wrapped = textwrap.fill(f"ALERT : {bay} ({dev_path}): {msg}", width=79, subsequent_indent="        ")
+    print(f"{YELLOW}{wrapped}{NC}")
 print("-------------------------------------------------------------------------------")
 print("To view array and volume status, run: status -a")
 print("")
@@ -163,7 +187,7 @@ FAILED_COUNT=0
 EMPTY_DISKS=()
 ALERT_COUNT=0
 ALERT_DISKS=()
-ALERT_FIRST_MSG=""
+ALERT_FIRST_DEV=""
 SMART_ALERT_DIR="/var/lib/smartmontools/alerts"
 
 read -r REBUILD_STAGE REBUILD_PCT REBUILD_ETA <<< "$(python3 - << 'EOF'
@@ -310,9 +334,8 @@ for p in "${sorted_bays[@]}"; do
                 status_text="${YELLOW}ALERT${NC}"
                 ALERT_COUNT=$((ALERT_COUNT + 1))
                 ALERT_DISKS+=("$disk_label")
-                if [ -z "$ALERT_FIRST_MSG" ]; then
-                    _raw_alert=$(head -n1 "$alert_file" 2>/dev/null || echo "SMART warning")
-                    ALERT_FIRST_MSG="${disk_label} (${dev_path}): ${_raw_alert}"
+                if [ -z "$ALERT_FIRST_DEV" ]; then
+                    ALERT_FIRST_DEV="${disk_label} (${dev_path})"
                 fi
             fi
         fi
@@ -468,20 +491,20 @@ elif [ "$md2_action" == "resync" ] || [ "$md2_action" == "check" ]; then
     fi
     echo -e "${YELLOW}${BOLD}STATUS: Array ${md2_action} in progress on $ARRAY_DEV${pct_info}.${NC}"
 elif [ "$ALERT_COUNT" -eq 1 ]; then
-    echo -e "${YELLOW}${BOLD}STATUS: SMART alert on ${ALERT_FIRST_MSG}.${NC}"
+    echo -e "${YELLOW}${BOLD}STATUS: SMART alert on ${ALERT_FIRST_DEV} - check: status -d.${NC}"
     _alert_printed=1
 elif [ "$ALERT_COUNT" -gt 1 ]; then
     _alert_list=$(IFS=", "; echo "${ALERT_DISKS[*]}")
-    echo -e "${YELLOW}${BOLD}STATUS: SMART alert on ${_alert_list} (check: journalctl -u smartmontools).${NC}"
+    echo -e "${YELLOW}${BOLD}STATUS: SMART alert on ${_alert_list} - check: status -d.${NC}"
     _alert_printed=1
 else
     echo -e "${GREEN}${BOLD}STATUS: Healthy - Your NAS is working well.${NC}"
 fi
 if [ "$_alert_printed" -eq 0 ] && [ "$ALERT_COUNT" -eq 1 ]; then
-    echo -e "${YELLOW}${BOLD}ALERT : ${ALERT_FIRST_MSG}.${NC}"
+    echo -e "${YELLOW}${BOLD}ALERT : SMART on ${ALERT_FIRST_DEV} - check: status -d.${NC}"
 elif [ "$_alert_printed" -eq 0 ] && [ "$ALERT_COUNT" -gt 1 ]; then
     _alert_list=$(IFS=", "; echo "${ALERT_DISKS[*]}")
-    echo -e "${YELLOW}${BOLD}ALERT : SMART on ${_alert_list} (check: journalctl -u smartmontools).${NC}"
+    echo -e "${YELLOW}${BOLD}ALERT : SMART on ${_alert_list} - check: status -d.${NC}"
 fi
 echo -e "-------------------------------------------------------------------------------"
 echo -e "To replace a failed disk or view recovery options, run: ${GREEN}rebuild${NC}"
