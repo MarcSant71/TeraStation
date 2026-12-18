@@ -100,7 +100,7 @@ else:
     else:
         pct = re.search(r'([0-9\.]+%)', blk)
         fin = re.search(r'finish=([0-9\.]+)min', blk)
-        spd = re.search(r'speed=([0-9A-Za-z/]+)', blk)
+        spd = re.search(r'speed=([0-9]+)([KM]?)', blk)
         parts = []
         if pct:
             parts.append(pct.group(1))
@@ -109,7 +109,14 @@ else:
             eta = f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{max(1, mins)}m"
             parts.append(f"- ETA ~{eta}")
         if spd:
-            parts.append(f"({spd.group(1)})")
+            val, unit = int(spd.group(1)), spd.group(2)
+            if unit == "K":
+                spd_str = f"{val / 1024:.1f} MB/s" if val >= 1024 else f"{val} KB/s"
+            elif unit == "M":
+                spd_str = f"{val} MB/s"
+            else:
+                spd_str = f"{val}{unit}/s"
+            parts.append(f"({spd_str})")
         print(" ".join(parts) if parts else "active")
 PYEOF
 )
