@@ -51,11 +51,13 @@ mkdir -p /usr/local/sbin /usr/local/bin/micon_scripts
 cp -a "${FILES_DIR}/usr/local/sbin/status" /usr/local/sbin/status
 cp -a "${FILES_DIR}/usr/local/sbin/rebuild" /usr/local/sbin/rebuild
 cp -a "${FILES_DIR}/usr/local/sbin/clearlogs" /usr/local/sbin/clearlogs
-chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs
+cp -a "${FILES_DIR}/usr/local/sbin/raidcheck" /usr/local/sbin/raidcheck
+chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs /usr/local/sbin/raidcheck
 
 ln -sf /usr/local/sbin/status /usr/local/bin/status
 ln -sf /usr/local/sbin/rebuild /usr/local/bin/rebuild
 ln -sf /usr/local/sbin/clearlogs /usr/local/bin/clearlogs
+ln -sf /usr/local/sbin/raidcheck /usr/local/bin/raidcheck
 
 # Manpages (status, rebuild)
 if [ -d "${FILES_DIR}/usr/local/share/man/man8" ]; then

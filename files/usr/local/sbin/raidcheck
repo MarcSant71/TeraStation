@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# TeraStation TS5800D - RAID Parity Check Utility
+# Triggers, monitors, or stops non-destructive mdadm array parity checks.
+# ==============================================================================
+
+set -euo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+
+RED='\033[1;31m'
+GREEN='\033[1;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[1;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+ARRAYS=(md0 md1 md2)
+
+usage() {
+    echo -e "${BOLD}Usage:${NC} raidcheck [start|status|stop]"
+    echo "  start    Start parity check on all healthy idle arrays (default)"
+    echo "  status   Show current sync action, progress, and mismatch counts"
+    echo "  stop     Stop an active parity check without touching rebuilds"
+}
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    usage
+    exit 0
+fi
+
+ACTION="${1:-start}"
+case "$ACTION" in
+    start|status|stop) ;;
+    -s) ACTION="status" ;;
+    *)
+        echo -e "${RED}ERROR:${NC} Unknown option '${ACTION}'."
+        usage
+        exit 1
+        ;;
+esac
+
+# Auto-elevate to sudo if executed as standard user
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo "$0" "$@"
+fi
+
+print_header() {
+    echo -e "${BOLD}                 TeraStation TS5800D - RAID Parity Check${NC}"
+    echo ""
+    echo -e "${CYAN}--------------------------------[ RAID CHECK ]---------------------------------${NC}"
+}
+
+format_dot_line() {
+    local label="$1"
+    local badge="$2"
+    local pad=$((67 - ${#label}))
+    [ "$pad" -lt 3 ] && pad=3
+    local dots
+    dots=$(printf '%*s' "$pad" '' | tr ' ' '.')
+    echo -e "${label} ${dots} ${badge}"
+}
+
+show_status() {
+    local any_active=0
+    local mdstat_raw
+    mdstat_raw=$(cat /proc/mdstat 2>/dev/null || true)
+
+    printf "%-9s %-10s %-10s %-10s %s\n" "ARRAY" "STATE" "ACTION" "MISMATCH" "PROGRESS"
+    echo "-------------------------------------------------------------------------------"
+    for md in "${ARRAYS[@]}"; do
+        local sysdir="/sys/block/${md}/md"
+        if [ ! -d "$sysdir" ]; then
+            printf "%-9s %-10s %-10s %-10s %s\n" "/dev/${md}" "MISSING" "-" "-" "-"
+            continue
+        fi
+        local state action degraded mismatch prog="-"
+        state=$(cat "${sysdir}/array_state" 2>/dev/null || echo "unknown")
+        action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "unknown")
+        degraded=$(cat "${sysdir}/degraded" 2>/dev/null || echo "?")
+        mismatch=$(cat "${sysdir}/mismatch_cnt" 2>/dev/null || echo "-")
+
+        if [ "$action" != "idle" ]; then
+            any_active=1
+            prog=$(python3 - "$md" "$mdstat_raw" <<'PYEOF'
+import re, sys
+md, raw = sys.argv[1], sys.argv[2]
+m = re.search(rf'^{re.escape(md)}\s*:.*?(?=^\S|\Z)', raw, re.M | re.S)
+if not m:
+    print("active")
+else:
+    blk = m.group(0)
+    pct = re.search(r'([0-9\.]+%)', blk)
+    fin = re.search(r'finish=([0-9\.]+min)', blk)
+    spd = re.search(r'speed=([0-9A-Za-z/]+)', blk)
+    parts = [p.group(1) for p in (pct, fin, spd) if p]
+    print(" ".join(parts) if parts else "active")
+PYEOF
+)
+        fi
+        if [ "$degraded" != "0" ]; then
+            state="degraded"
+        fi
+        printf "%-9s %-10s %-10s %-10s %s\n" "/dev/${md}" "$state" "$action" "$mismatch" "$prog"
+    done
+    echo "-------------------------------------------------------------------------------"
+    if [ "$any_active" -eq 1 ]; then
+        echo -e "${YELLOW}STATUS: Check/sync active. Monitor with: raidcheck status | status -a${NC}"
+    else
+        echo -e "${GREEN}STATUS: All arrays idle.${NC}"
+    fi
+}
+
+start_checks() {
+    local started=0 skipped=0
+    for md in "${ARRAYS[@]}"; do
+        local sysdir="/sys/block/${md}/md"
+        local label="/dev/${md}"
+        if [ ! -d "$sysdir" ]; then
+            format_dot_line "$label" "[${RED}MISSING${NC}]"
+            skipped=$((skipped + 1))
+            continue
+        fi
+        local state action degraded
+        state=$(cat "${sysdir}/array_state" 2>/dev/null || echo "unknown")
+        action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "unknown")
+        degraded=$(cat "${sysdir}/degraded" 2>/dev/null || echo "1")
+
+        if [ "$degraded" != "0" ]; then
+            format_dot_line "$label (degraded array)" "[${RED}SKIPPED${NC}]"
+            skipped=$((skipped + 1))
+        elif [ "$action" = "check" ]; then
+            format_dot_line "$label (check already running)" "[${YELLOW}ACTIVE${NC}]"
+        elif [ "$action" != "idle" ]; then
+            format_dot_line "$label (busy: ${action})" "[${YELLOW}SKIPPED${NC}]"
+            skipped=$((skipped + 1))
+        elif [ "$state" != "clean" ] && [ "$state" != "active" ]; then
+            format_dot_line "$label (state: ${state})" "[${YELLOW}SKIPPED${NC}]"
+            skipped=$((skipped + 1))
+        elif echo check > "${sysdir}/sync_action" 2>/dev/null; then
+            format_dot_line "$label (parity check started)" "[ ${GREEN}OK${NC} ]"
+            started=$((started + 1))
+        else
+            format_dot_line "$label (failed to start check)" "[${RED}FAIL${NC}]"
+            skipped=$((skipped + 1))
+        fi
+    done
+    echo "-------------------------------------------------------------------------------"
+    if [ "$started" -gt 0 ]; then
+        echo -e "${GREEN}STATUS: Parity check started (${started} array(s)). Use 'raidcheck status' to monitor.${NC}"
+    else
+        echo -e "${YELLOW}STATUS: No new checks started (${skipped} skipped).${NC}"
+    fi
+}
+
+stop_checks() {
+    local stopped=0
+    for md in "${ARRAYS[@]}"; do
+        local sysdir="/sys/block/${md}/md"
+        local label="/dev/${md}"
+        [ -d "$sysdir" ] || continue
+        local action
+        action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "idle")
+        if [ "$action" = "check" ]; then
+            if echo idle > "${sysdir}/sync_action" 2>/dev/null; then
+                format_dot_line "$label (check stopped)" "[ ${GREEN}OK${NC} ]"
+                stopped=$((stopped + 1))
+            else
+                format_dot_line "$label (failed to stop)" "[${RED}FAIL${NC}]"
+            fi
+        else
+            format_dot_line "$label (${action})" "[ ${CYAN}IDLE${NC} ]"
+        fi
+    done
+    echo "-------------------------------------------------------------------------------"
+    echo -e "${GREEN}STATUS: Stopped ${stopped} active parity check(s).${NC}"
+}
+
+print_header
+case "$ACTION" in
+    start)  start_checks ;;
+    status) show_status ;;
+    stop)   stop_checks ;;
+esac
+echo "-------------------------------------------------------------------------------"
+echo ""
