@@ -1,0 +1,13 @@
+[Unit]
+Description=Persist and resume active mdadm parity checks across reboots
+DefaultDependencies=yes
+After=local-fs.target mdmonitor.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/raidcheck --boot-resume
+ExecStop=/usr/local/sbin/raidcheck --shutdown-save
+
+[Install]
+WantedBy=multi-user.target

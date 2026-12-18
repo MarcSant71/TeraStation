@@ -16,6 +16,7 @@ NC='\033[0m'
 
 ARRAYS=(md0 md1 md2)
 PID_FILE="/run/terastation_raidcheck.pid"
+STATE_FILE="/var/lib/terastation/raidcheck.state"
 
 usage() {
     echo -e "${BOLD}Usage:${NC} raidcheck [status|start|stop]"
@@ -31,7 +32,7 @@ fi
 
 ACTION="${1:-status}"
 case "$ACTION" in
-    start|status|stop) ;;
+    start|status|stop|--boot-resume|--shutdown-save) ;;
     *)
         echo -e "${RED}ERROR:${NC} Unknown option '${ACTION}'."
         usage
@@ -142,6 +143,7 @@ stop_coordinator() {
 start_checks() {
     local started=0 skipped=0 queued=0 active_prev=""
     local -a queue=()
+    rm -f "$STATE_FILE"
 
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
@@ -186,6 +188,7 @@ start_checks() {
             coord_list=("$active_prev" "${queue[@]}")
         else
             local first="${queue[0]}"
+            echo 0 > "/sys/block/${first}/md/sync_min" 2>/dev/null || true
             if echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null; then
                 format_dot_line "/dev/${first} (parity check started)" "[ ${GREEN}OK${NC} ]"
                 started=$((started + 1))
@@ -215,6 +218,7 @@ start_checks() {
                     deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
                     act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
                     if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
+                        echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
                         echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
                     fi
                     prev="$next"
@@ -234,6 +238,7 @@ start_checks() {
 stop_checks() {
     local stopped=0
     stop_coordinator
+    rm -f "$STATE_FILE"
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
         local label="/dev/${md}"
@@ -242,6 +247,7 @@ stop_checks() {
         action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "idle")
         if [ "$action" = "check" ]; then
             if echo idle > "${sysdir}/sync_action" 2>/dev/null; then
+                echo 0 > "${sysdir}/sync_min" 2>/dev/null || true
                 format_dot_line "$label (check stopped)" "[ ${GREEN}OK${NC} ]"
                 stopped=$((stopped + 1))
             else
@@ -254,6 +260,151 @@ stop_checks() {
     echo "-------------------------------------------------------------------------------"
     echo -e "${GREEN}STATUS: Stopped ${stopped} active parity check(s).${NC}"
 }
+
+shutdown_save() {
+    local coord_alive=0
+    if [ -f "$PID_FILE" ]; then
+        local pid
+        pid=$(cat "$PID_FILE" 2>/dev/null || true)
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            coord_alive=1
+        fi
+    fi
+    stop_coordinator
+
+    python3 - "$STATE_FILE" "$coord_alive" "${ARRAYS[@]}" <<'PYEOF'
+import json, os, sys
+
+state_file = sys.argv[1]
+coord_alive = sys.argv[2] == "1"
+arrays = sys.argv[3:]
+saved = {}
+found_active = False
+
+for md in arrays:
+    sysdir = f"/sys/block/{md}/md"
+    if not os.path.isdir(sysdir):
+        continue
+    try:
+        with open(f"{sysdir}/sync_action", "r", encoding="utf-8") as f:
+            action = f.read().strip()
+    except OSError:
+        continue
+
+    if action == "check":
+        found_active = True
+        sync_min = 0
+        try:
+            with open(f"{sysdir}/sync_completed", "r", encoding="utf-8") as f:
+                comp = f.read().strip().split()[0]
+            if comp.isdigit():
+                # Align down to 1024-sector (512 KiB) chunk boundary
+                sync_min = (int(comp) // 1024) * 1024
+        except (OSError, IndexError, ValueError):
+            pass
+        saved[md] = sync_min
+        try:
+            with open(f"{sysdir}/sync_action", "w", encoding="utf-8") as f:
+                f.write("idle\n")
+        except OSError:
+            pass
+    elif found_active and coord_alive and action == "idle":
+        saved[md] = 0
+
+if saved:
+    os.makedirs(os.path.dirname(state_file), exist_ok=True)
+    tmp = f"{state_file}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(saved, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, state_file)
+elif os.path.isfile(state_file):
+    try:
+        os.remove(state_file)
+    except OSError:
+        pass
+PYEOF
+}
+
+boot_resume() {
+    [ -f "$STATE_FILE" ] || return 0
+    local -a to_resume=()
+    local first_min=0
+
+    while IFS=' ' read -r md min_val; do
+        [ -n "$md" ] || continue
+        if [ "${#to_resume[@]}" -eq 0 ]; then
+            first_min="$min_val"
+        fi
+        to_resume+=("$md")
+    done < <(python3 - "$STATE_FILE" "${ARRAYS[@]}" <<'PYEOF'
+import json, os, sys
+
+state_file = sys.argv[1]
+arrays = sys.argv[2:]
+try:
+    with open(state_file, "r", encoding="utf-8") as f:
+        saved = json.load(f)
+except (OSError, ValueError):
+    saved = {}
+try:
+    os.remove(state_file)
+except OSError:
+    pass
+
+if isinstance(saved, dict):
+    for md in arrays:
+        if md not in saved:
+            continue
+        sysdir = f"/sys/block/{md}/md"
+        if not os.path.isdir(sysdir):
+            continue
+        try:
+            deg = open(f"{sysdir}/degraded").read().strip()
+            st = open(f"{sysdir}/array_state").read().strip()
+            act = open(f"{sysdir}/sync_action").read().strip()
+        except OSError:
+            continue
+        if deg == "0" and act == "idle" and st in ("clean", "active", "active-idle", "write-pending"):
+            val = int(saved[md]) if str(saved[md]).isdigit() else 0
+            print(f"{md} {val}")
+PYEOF
+)
+
+    [ "${#to_resume[@]}" -gt 0 ] || return 0
+    local first="${to_resume[0]}"
+    echo "$first_min" > "/sys/block/${first}/md/sync_min" 2>/dev/null || true
+    echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null || return 0
+
+    if [ "${#to_resume[@]}" -gt 1 ]; then
+        nohup bash -c '
+            pid_file="$1"; shift
+            echo $$ > "$pid_file"
+            trap "rm -f \"$pid_file\"" EXIT
+            prev="$1"; shift
+            for next in "$@"; do
+                while [ "$(cat "/sys/block/${prev}/md/sync_action" 2>/dev/null || echo idle)" != "idle" ]; do
+                    sleep 2
+                done
+                deg=$(cat "/sys/block/${next}/md/degraded" 2>/dev/null || echo 1)
+                act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
+                if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
+                    echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
+                    echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
+                fi
+                prev="$next"
+            done
+        ' _ "$PID_FILE" "${to_resume[@]}" </dev/null >/dev/null 2>&1 &
+    fi
+}
+
+if [ "$ACTION" = "--shutdown-save" ]; then
+    shutdown_save
+    exit 0
+elif [ "$ACTION" = "--boot-resume" ]; then
+    boot_resume
+    exit 0
+fi
 
 print_header
 case "$ACTION" in
