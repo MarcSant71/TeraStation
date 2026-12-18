@@ -236,23 +236,23 @@ if [ -f "${FILES_DIR}/etc/rtslib-fb-target/saveconfig.json" ]; then
 fi
 
 # 7. Login Interativo (.bashrc e /etc/motd)
-echo "[7/7] Configurando exibicao de menu interativo no login..."
+echo "[7/7] Configurando exibicao de status no login interativo..."
 : > /etc/motd
 if id marcsant &>/dev/null; then
     USER_HOME="/home/marcsant"
     if [ -f "${USER_HOME}/.bashrc" ]; then
-        if grep -q "status on interactive login" "${USER_HOME}/.bashrc"; then
-            sed -i 's|/usr/local/bin/status|/usr/local/bin/menu|g; s|    status$|    menu|' "${USER_HOME}/.bashrc"
-            echo "      [OK] Hook de login atualizado para abrir 'menu' no ~/.bashrc de marcsant."
-        elif ! grep -q "/usr/local/bin/menu" "${USER_HOME}/.bashrc"; then
+        if grep -q "TeraStation storage menu on interactive login" "${USER_HOME}/.bashrc"; then
+            sed -i 's|# Show TeraStation storage menu on interactive login|# Show disk and storage health status on interactive login|; s|/usr/local/bin/menu|/usr/local/bin/status|g; s|^    menu$|    status|' "${USER_HOME}/.bashrc"
+            echo "      [OK] Hook de login atualizado para exibir 'status' no ~/.bashrc de marcsant."
+        elif ! grep -q "/usr/local/bin/status" "${USER_HOME}/.bashrc"; then
             cat << 'SUBEOF' >> "${USER_HOME}/.bashrc"
 
-# Show TeraStation storage menu on interactive login
-if [[ $- == *i* ]] && [ -t 0 ] && [ -t 1 ] && [ -x /usr/local/bin/menu ]; then
-    menu
+# Show disk and storage health status on interactive login
+if [[ $- == *i* ]] && [ -t 0 ] && [ -t 1 ] && [ -x /usr/local/bin/status ]; then
+    status
 fi
 SUBEOF
-            echo "      [OK] Hook de menu adicionado ao ~/.bashrc de marcsant."
+            echo "      [OK] Hook de status adicionado ao ~/.bashrc de marcsant."
         fi
     fi
 fi

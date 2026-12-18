@@ -374,8 +374,7 @@ if [ $# -eq 0 ]; then
         echo -e "  ${BOLD}rebuild <device>${NC}         Rebuild by device name (e.g. ${GREEN}rebuild /dev/sdb${NC})"
         echo -e "  ${BOLD}rebuild --init-storage${NC}   Disaster recovery (recreates RAID-5 /dev/md2 and iSCSI target)"
         echo "------------------------------------------------------------------------------"
-        echo -e "To view current disk map and health diagnostics, run: ${GREEN}${BOLD}status${NC}"
-        echo "------------------------------------------------------------------------------"
+        echo -e "Commands: ${GREEN}menu${NC} | ${GREEN}status [-a|-d]${NC} | ${GREEN}raidcheck${NC} | ${GREEN}rebuild${NC} | ${GREEN}clearlogs${NC}"
         echo ""
         exit 0
     fi
