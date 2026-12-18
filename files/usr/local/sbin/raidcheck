@@ -86,7 +86,7 @@ print_table() {
     local mdstat_raw
     mdstat_raw=$(cat /proc/mdstat 2>/dev/null || true)
 
-    printf "%-9s %-14s %-9s %-9s %s\n" "ARRAY" "STATE" "ACTION" "MISMATCH" "PROGRESS"
+    printf "%-9s %-14s %-9s %-9s %s\n" "ARRAY" "STATUS" "STATE" "MISMATCH" "PROGRESS"
     echo "-------------------------------------------------------------------------------"
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
