@@ -17,9 +17,9 @@ NC='\033[0m'
 ARRAYS=(md0 md1 md2)
 
 usage() {
-    echo -e "${BOLD}Usage:${NC} raidcheck [start|status|stop]"
-    echo "  start    Start parity check on all healthy idle arrays (default)"
-    echo "  status   Show current sync action, progress, and mismatch counts"
+    echo -e "${BOLD}Usage:${NC} raidcheck [status|start|stop]"
+    echo "  status   Show current sync action, progress, and mismatch counts (default)"
+    echo "  start    Start parity check on all healthy idle arrays"
     echo "  stop     Stop an active parity check without touching rebuilds"
 }
 
@@ -28,10 +28,9 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
     exit 0
 fi
 
-ACTION="${1:-start}"
+ACTION="${1:-status}"
 case "$ACTION" in
     start|status|stop) ;;
-    -s) ACTION="status" ;;
     *)
         echo -e "${RED}ERROR:${NC} Unknown option '${ACTION}'."
         usage
@@ -107,9 +106,9 @@ PYEOF
     done
     echo "-------------------------------------------------------------------------------"
     if [ "$any_active" -eq 1 ]; then
-        echo -e "${YELLOW}STATUS: Check/sync active. Monitor with: raidcheck status | status -a${NC}"
+        echo -e "${YELLOW}STATUS: Check/sync active. Monitor with: raidcheck | Stop with: raidcheck stop${NC}"
     else
-        echo -e "${GREEN}STATUS: All arrays idle.${NC}"
+        echo -e "${GREEN}STATUS: All arrays idle. Run 'raidcheck start' to begin a parity check.${NC}"
     fi
 }
 
