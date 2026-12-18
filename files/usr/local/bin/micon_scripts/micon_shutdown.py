@@ -104,7 +104,7 @@ def shutdownV2(port, action):
 
     else:
         # Reboot action
-        micon.set_lcd_buffer(libmicon.lcd_set_buffer0, "  TeraStation   ", "  Restarting... ")
+        micon.set_lcd_buffer(libmicon.lcd_set_buffer0, "  TeraStation   ", " Restarting...  ")
         micon.cmd_force_lcd_disp(libmicon.lcd_disp_buffer0)
         micon.set_lcd_brightness(libmicon.LCD_BRIGHT_FULL)
         micon.send_write_cmd(2, libmicon.CMD_LED_CPU, bytearray([0x06, 0x07]))

@@ -561,7 +561,7 @@ def sig_shutdown_handler(signum, frame):
         pass
 
     line1 = "  TeraStation   "
-    line2 = "  Restarting... " if is_reboot else "Shutting Down..."
+    line2 = " Restarting...  " if is_reboot else "Shutting Down..."
 
     try:
         micon = libmicon.micon_api(MICON_PORT)
