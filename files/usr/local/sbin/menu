@@ -7,6 +7,7 @@ Guided TUI wrapper around status, raidcheck, and rebuild.
 import curses
 import glob
 import os
+import signal
 import subprocess
 import sys
 
@@ -131,7 +132,7 @@ def run_menu(
 
         footer = "Up/Down: Move   Enter: Select   1-9: Quick pick   Esc: Back"
         if back_key == "exit":
-            footer = "Up/Down: Move   Enter: Select   1-4: Quick pick   Esc/q: Exit"
+            footer = "Up/Down: Move   Enter: Select   1-5: Quick pick   Esc/q: Exit"
 
         top_y, left_x, inner_w = draw_frame(stdscr, subtitle, footer)
         safe_addstr(stdscr, top_y, left_x, prompt, curses.color_pair(2))
@@ -415,6 +416,7 @@ def main(stdscr) -> None:
         ("status",    "status",    "Show disk map and health diagnostics"),
         ("raidcheck", "raidcheck", "Manage RAID consistency check"),
         ("rebuild",   "rebuild",   "Replace disk or recovery options"),
+        ("logoff",    "logoff",    "Close session and disconnect"),
         ("exit",      "exit",      "Return to shell"),
     ]
 
@@ -422,7 +424,7 @@ def main(stdscr) -> None:
         action = run_menu(
             stdscr,
             "Storage Console",
-            "Use arrow keys (or 1-4) and Enter to select an action:",
+            "Use arrow keys (or 1-5) and Enter to select an action:",
             items,
             back_key="exit",
         )
@@ -432,8 +434,10 @@ def main(stdscr) -> None:
             menu_raidcheck(stdscr)
         elif action == "rebuild":
             menu_rebuild(stdscr)
+        elif action == "logoff":
+            return True
         else:
-            break
+            return False
 
 
 if __name__ == "__main__":
@@ -441,8 +445,10 @@ if __name__ == "__main__":
         print("ERROR: 'menu' requires an interactive terminal.", file=sys.stderr)
         sys.exit(1)
     try:
-        curses.wrapper(main)
+        do_logoff = curses.wrapper(main)
         subprocess.run(["clear"], check=False)
+        if do_logoff:
+            os.kill(os.getppid(), signal.SIGHUP)
     except KeyboardInterrupt:
         subprocess.run(["clear"], check=False)
         sys.exit(0)
