@@ -229,7 +229,8 @@ start_checks() {
 
     echo "-------------------------------------------------------------------------------"
     if [ "$started" -gt 0 ] || [ "$queued" -gt 0 ]; then
-        echo -e "${GREEN}STATUS: Parity check scheduled (${started} started, ${queued} queued). Use 'raidcheck status' to monitor.${NC}"
+        echo -e "${GREEN}STATUS: Parity check scheduled (${started} started, ${queued} queued).${NC}"
+        echo -e "${GREEN}        Use 'raidcheck' to monitor.${NC}"
     else
         echo -e "${YELLOW}STATUS: No new checks started (${skipped} skipped).${NC}"
     fi
