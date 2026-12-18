@@ -99,10 +99,11 @@ def classify(
     """Classify disk health into FAILED, CRITICAL, WARNING, or HEALTHY."""
     if health == "FAILED":
         return "FAILED"
-    if (pend or 0) > 0 or (offunc or 0) > 0:
+    active_uncorr = offunc if offunc is not None else uncorr
+    if (pend or 0) > 0 or (active_uncorr or 0) > 0:
         return "CRITICAL"
-    unknown = health == "UNKNOWN" or None in (realloc, pend, uncorr)
-    if (uncorr or 0) > 0 or (realloc or 0) >= 10 or unknown:
+    unknown = health == "UNKNOWN" or None in (realloc, pend, active_uncorr)
+    if (realloc or 0) >= 10 or unknown:
         return "WARNING"
     return "HEALTHY"
 

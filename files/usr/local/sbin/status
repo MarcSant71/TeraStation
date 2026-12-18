@@ -118,7 +118,8 @@ for idx, bay_id in enumerate(sys.argv[1:], 1):
     h_s = f"{info['hours']}h" if info["hours"] is not None else "-"
     r_s = str(info["realloc"]) if info["realloc"] is not None else "-"
     p_s = str(info["pend"]) if info["pend"] is not None else "-"
-    u_s = str(info["uncorr"]) if info["uncorr"] is not None else "-"
+    active_uncorr = info["offunc"] if info["offunc"] is not None else info["uncorr"]
+    u_s = str(active_uncorr) if active_uncorr is not None else "-"
     t_s = f"{info['temp']}C" if info["temp"] is not None else "-"
 
     st = info["status"]
