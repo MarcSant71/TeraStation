@@ -54,16 +54,6 @@ print_header() {
     echo -e "${CYAN}--------------------------------[ RAID CHECK ]---------------------------------${NC}"
 }
 
-format_dot_line() {
-    local label="$1"
-    local badge="$2"
-    local pad=$((67 - ${#label}))
-    [ "$pad" -lt 3 ] && pad=3
-    local dots
-    dots=$(printf '%*s' "$pad" '' | tr ' ' '.')
-    echo -e "${label} ${dots} ${badge}"
-}
-
 is_queue_active() {
     if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet raidcheck-queue.service 2>/dev/null; then
         return 0
@@ -79,6 +69,18 @@ is_queue_active() {
 }
 
 show_status() {
+    local any_active=0
+    print_table any_active
+    echo "-------------------------------------------------------------------------------"
+    if [ "$any_active" -eq 1 ]; then
+        echo -e "${YELLOW}STATUS: Check/sync active. Monitor with: raidcheck | Stop with: raidcheck stop${NC}"
+    else
+        echo -e "${GREEN}STATUS: All arrays idle. Run 'raidcheck start' to begin a parity check.${NC}"
+    fi
+}
+
+print_table() {
+    local _out_var="${1:-}"
     local any_active=0 queue_active=0 found_check=0
     is_queue_active && queue_active=1
     local mdstat_raw
@@ -147,11 +149,8 @@ PYEOF
         fi
         printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$action" "$mismatch" "$prog"
     done
-    echo "-------------------------------------------------------------------------------"
-    if [ "$any_active" -eq 1 ]; then
-        echo -e "${YELLOW}STATUS: Check/sync active. Monitor with: raidcheck | Stop with: raidcheck stop${NC}"
-    else
-        echo -e "${GREEN}STATUS: All arrays idle. Run 'raidcheck start' to begin a parity check.${NC}"
+    if [ -n "$_out_var" ]; then
+        printf -v "$_out_var" "%d" "$any_active"
     fi
 }
 
@@ -173,19 +172,7 @@ start_checks() {
     local started=0 skipped=0 queued=0 active_prev=""
     local -a queue=()
     if is_queue_active; then
-        local seen_active=0
-        for md in "${ARRAYS[@]}"; do
-            local act
-            act=$(cat "/sys/block/${md}/md/sync_action" 2>/dev/null || echo "idle")
-            if [ "$act" = "check" ]; then
-                format_dot_line "/dev/${md} (check already running)" "[${YELLOW}ACTIVE${NC}]"
-                seen_active=1
-            elif [ "$seen_active" -eq 1 ] && [ "$act" = "idle" ]; then
-                format_dot_line "/dev/${md} (waiting in queue)" "[${CYAN}QUEUED${NC}]"
-            else
-                format_dot_line "/dev/${md} (${act})" "[ ${CYAN}IDLE${NC} ]"
-            fi
-        done
+        print_table
         echo "-------------------------------------------------------------------------------"
         echo -e "${YELLOW}STATUS: Parity check and queue already active. Use 'raidcheck' to monitor.${NC}"
         return 0
@@ -194,9 +181,7 @@ start_checks() {
 
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
-        local label="/dev/${md}"
         if [ ! -d "$sysdir" ]; then
-            format_dot_line "$label" "[${RED}MISSING${NC}]"
             skipped=$((skipped + 1))
             continue
         fi
@@ -206,16 +191,12 @@ start_checks() {
         degraded=$(cat "${sysdir}/degraded" 2>/dev/null || echo "1")
 
         if [ "$degraded" != "0" ]; then
-            format_dot_line "$label (degraded array)" "[${RED}SKIPPED${NC}]"
             skipped=$((skipped + 1))
         elif [ "$action" = "check" ]; then
-            format_dot_line "$label (check already running)" "[${YELLOW}ACTIVE${NC}]"
             active_prev="$md"
         elif [ "$action" != "idle" ]; then
-            format_dot_line "$label (busy: ${action})" "[${YELLOW}SKIPPED${NC}]"
             skipped=$((skipped + 1))
         elif [[ ! "$state" =~ ^(clean|active|active-idle|write-pending)$ ]]; then
-            format_dot_line "$label (state: ${state})" "[${YELLOW}SKIPPED${NC}]"
             skipped=$((skipped + 1))
         else
             queue+=("$md")
@@ -226,28 +207,16 @@ start_checks() {
         stop_coordinator
         local -a coord_list=()
         if [ -n "$active_prev" ]; then
-            local prev="$active_prev"
-            for md in "${queue[@]}"; do
-                format_dot_line "/dev/${md} (queued after ${prev})" "[${CYAN}QUEUED${NC}]"
-                queued=$((queued + 1))
-                prev="$md"
-            done
+            queued="${#queue[@]}"
             coord_list=("$active_prev" "${queue[@]}")
         else
             local first="${queue[0]}"
             echo 0 > "/sys/block/${first}/md/sync_min" 2>/dev/null || true
             if echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null; then
-                format_dot_line "/dev/${first} (parity check started)" "[ ${GREEN}OK${NC} ]"
-                started=$((started + 1))
-                local prev="$first"
-                for md in "${queue[@]:1}"; do
-                    format_dot_line "/dev/${md} (queued after ${prev})" "[${CYAN}QUEUED${NC}]"
-                    queued=$((queued + 1))
-                    prev="$md"
-                done
+                started=1
+                queued=$((${#queue[@]} - 1))
                 coord_list=("${queue[@]}")
             else
-                format_dot_line "/dev/${first} (failed to start check)" "[${RED}FAIL${NC}]"
                 skipped=$((skipped + 1))
             fi
         fi
@@ -256,12 +225,14 @@ start_checks() {
             if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
                 systemctl stop raidcheck-queue.service >/dev/null 2>&1 || true
                 systemd-run --unit=raidcheck-queue --collect --quiet /usr/local/sbin/raidcheck --run-queue "${coord_list[@]}" >/dev/null 2>&1 || true
+                sleep 0.2
             else
                 nohup /usr/local/sbin/raidcheck --run-queue "${coord_list[@]}" </dev/null >/dev/null 2>&1 &
             fi
         fi
     fi
 
+    print_table
     echo "-------------------------------------------------------------------------------"
     if [ "$started" -gt 0 ] || [ "$queued" -gt 0 ]; then
         echo -e "${GREEN}STATUS: Parity check scheduled (${started} started, ${queued} queued).${NC}"
@@ -277,22 +248,17 @@ stop_checks() {
     rm -f "$STATE_FILE"
     for md in "${ARRAYS[@]}"; do
         local sysdir="/sys/block/${md}/md"
-        local label="/dev/${md}"
         [ -d "$sysdir" ] || continue
         local action
         action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "idle")
         if [ "$action" = "check" ]; then
             if echo idle > "${sysdir}/sync_action" 2>/dev/null; then
                 echo 0 > "${sysdir}/sync_min" 2>/dev/null || true
-                format_dot_line "$label (check stopped)" "[ ${GREEN}OK${NC} ]"
                 stopped=$((stopped + 1))
-            else
-                format_dot_line "$label (failed to stop)" "[${RED}FAIL${NC}]"
             fi
-        else
-            format_dot_line "$label (${action})" "[ ${CYAN}IDLE${NC} ]"
         fi
     done
+    print_table
     echo "-------------------------------------------------------------------------------"
     echo -e "${GREEN}STATUS: Stopped ${stopped} active parity check(s).${NC}"
 }
