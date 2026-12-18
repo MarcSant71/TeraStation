@@ -542,15 +542,17 @@ def determine_storage_state(pool_name="storage"):
 
 
 shutdown_triggered = False
+stop_requested = False
 
 
 def sig_shutdown_handler(signum, frame):
-    global shutdown_triggered
-    """
-    Handles SIGTERM / SIGINT when systemd stops lcd_monitor.service during system shutdown or reboot.
-    Immediately displays 'Shutting Down...' with Solid Orange backlight and button confirmation chime
-    before releasing the serial port and exiting.
-    """
+    """Mark shutdown requested so main loop exits cleanly without serial reentrancy."""
+    global stop_requested
+    stop_requested = True
+
+
+def apply_shutdown_lcd():
+    """Display shutdown/reboot screen once the main loop has released MICON_PORT."""
     is_reboot = False
 
     try:
@@ -588,8 +590,6 @@ def sig_shutdown_handler(signum, frame):
         micon.port.close()
     except Exception as e:
         sys.stderr.write(f"Shutdown signal error: {e}\n")
-
-    sys.exit(0)
 
 
 class PowerButtonMonitor:
@@ -629,7 +629,7 @@ class PowerButtonMonitor:
         try:
             r, _, _ = select.select(self.fds, [], [], 0)
             for fd in r:
-                while True:
+                while not stop_requested:
                     try:
                         data = os.read(fd, size)
                         if len(data) < size:
@@ -763,7 +763,7 @@ def main():
     last_countdown_sec = -1
     last_ui_update = 0
 
-    while True:
+    while not stop_requested:
         now = time.time()
 
         # ----------------------------------------------------------------------
@@ -810,7 +810,7 @@ def main():
                         pass
 
                     subprocess.Popen(["/bin/systemctl", "poweroff"])
-                    while True:
+                    while not stop_requested:
                         time.sleep(1)
 
         if shutdown_confirm_active:
@@ -1043,7 +1043,10 @@ def main():
             except Exception as e:
                 sys.stderr.write(f"Micon error: {e}\n")
 
-        time.sleep(0.15)
+        if not stop_requested:
+            time.sleep(0.15)
+
+    apply_shutdown_lcd()
 
 
 if __name__ == "__main__":
