@@ -473,7 +473,7 @@ def render_level_2(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
 
     short_status = {"running": "run", "queued": "queue", "degraded": "deg", "idle": "idle"}
     queue_line = " ".join(f"{a['md']}:{short_status.get(a['status'], a['status'])}" for a in arrays)
-    safe_addstr(stdscr, top_y + 8, left_x, f"Queue: {queue_line}"[:left_w], white)
+    safe_addstr(stdscr, top_y + 8, left_x, f"Queue    : {queue_line}"[:left_w], white)
 
     safe_addstr(stdscr, top_y + 2, col_r, f"CPU  [{make_bar(cpu['total'], bar_right)}] {cpu['total']:5.1f}%", white)
     safe_addstr(stdscr, top_y + 3, col_r, f"RAM  [{make_bar(mem['pct'], bar_right)}] {mem['pct']:5.1f}%", white)
