@@ -81,18 +81,18 @@ def draw_frame(stdscr, subtitle: str, footer: str) -> tuple[int, int, int]:
     sub_attr = curses.color_pair(1)
     dim_attr = curses.color_pair(2) | curses.A_DIM
 
-    # Outer box
-    horiz = "-" * (box_w - 2)
-    safe_addstr(stdscr, start_y, start_x, f"+{horiz}+", border_attr)
-    safe_addstr(stdscr, start_y + 2, start_x, f"+{horiz}+", border_attr)
-    safe_addstr(stdscr, start_y + box_h - 3, start_x, f"+{horiz}+", border_attr)
-    safe_addstr(stdscr, start_y + box_h - 1, start_x, f"+{horiz}+", border_attr)
+    # Outer box (single-line Unicode borders)
+    horiz = "─" * (box_w - 2)
+    safe_addstr(stdscr, start_y, start_x, f"┌{horiz}┐", border_attr)
+    safe_addstr(stdscr, start_y + 2, start_x, f"├{horiz}┤", border_attr)
+    safe_addstr(stdscr, start_y + box_h - 3, start_x, f"├{horiz}┤", border_attr)
+    safe_addstr(stdscr, start_y + box_h - 1, start_x, f"└{horiz}┘", border_attr)
 
     for row in range(start_y + 1, start_y + box_h - 1):
         if row in (start_y + 2, start_y + box_h - 3):
             continue
-        safe_addstr(stdscr, row, start_x, "|", border_attr)
-        safe_addstr(stdscr, row, start_x + box_w - 1, "|", border_attr)
+        safe_addstr(stdscr, row, start_x, "│", border_attr)
+        safe_addstr(stdscr, row, start_x + box_w - 1, "│", border_attr)
 
     # Header
     safe_addstr(stdscr, start_y + 1, start_x + 3, TITLE, title_attr)
