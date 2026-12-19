@@ -421,7 +421,7 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
     if active:
         pct = active["pct"] or 0.0
         col = yellow if op_label != "DEGRADED" else red
-        header_line = f"Active Volume : /dev/{active['md']} ({active['role']} - {active['level']} {active['members']}) | Queue: {stage_str}"
+        header_line = f"Active: /dev/{active['md']} ({active['role']} - {active['level']} {active['members']}) | {stage_str}"
         safe_addstr(stdscr, top_y, left_x, header_line, bold)
 
         vol_sfx = f"  {active['vol_progress']}" if active["vol_progress"] else ""
@@ -431,14 +431,14 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
         safe_addstr(stdscr, top_y + 3, left_x, pct_line, col)
 
         elapsed_str = extra.get("elapsed", "-")
-        stats_prefix = f"Speed: {active['speed']}  |  ETA: {active['eta']}  |  End: {active['end_time']}  |  Elapsed: {elapsed_str}  |  "
+        stats_prefix = f"Speed: {active['speed']}  |  Elapsed: {elapsed_str}  |  ETA: {active['eta']}  |  "
         safe_addstr(stdscr, top_y + 5, left_x, stats_prefix, white)
         mm_val = int(active["mismatch"]) if str(active["mismatch"]).isdigit() else 0
         mm_attr = yellow if mm_val > 0 else green
         safe_addstr(stdscr, top_y + 5, left_x + len(stats_prefix), f"Mismatches: {active['mismatch']}", mm_attr)
     else:
         col = red if op_label == "DEGRADED" else green
-        safe_addstr(stdscr, top_y + 1, left_x, f"Operation     : {op_label} | Queue: {stage_str}", col)
+        safe_addstr(stdscr, top_y + 1, left_x, f"Operation: {op_label} | {stage_str}", col)
         bar_w = max(20, inner_w - 2)
         safe_addstr(stdscr, top_y + 3, left_x, f"[{make_bar(0.0 if op_label == 'DEGRADED' else 100.0, bar_w)}]", col)
 
