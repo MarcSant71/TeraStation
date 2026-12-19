@@ -6,4 +6,4 @@
 #
 
 # Run at 00:00 on the first Sunday of each quarter (Jan, Apr, Jul, Oct).
-0 0 * 1,4,7,10 0 root if [ -x /usr/share/mdadm/checkarray ] && [ $(date +\%d) -le 7 ]; then /usr/share/mdadm/checkarray --cron --all --idle --quiet; fi
+0 0 * 1,4,7,10 0 root if [ -x /usr/local/sbin/raidcheck ] && [ $(date +\%d) -le 7 ]; then /usr/local/sbin/raidcheck start >/dev/null 2>&1; fi
