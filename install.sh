@@ -53,13 +53,15 @@ cp -a "${FILES_DIR}/usr/local/sbin/rebuild" /usr/local/sbin/rebuild
 cp -a "${FILES_DIR}/usr/local/sbin/clearlogs" /usr/local/sbin/clearlogs
 cp -a "${FILES_DIR}/usr/local/sbin/raidcheck" /usr/local/sbin/raidcheck
 cp -a "${FILES_DIR}/usr/local/sbin/menu" /usr/local/sbin/menu
-chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs /usr/local/sbin/raidcheck /usr/local/sbin/menu
+cp -a "${FILES_DIR}/usr/local/sbin/monitor" /usr/local/sbin/monitor
+chmod 755 /usr/local/sbin/status /usr/local/sbin/rebuild /usr/local/sbin/clearlogs /usr/local/sbin/raidcheck /usr/local/sbin/menu /usr/local/sbin/monitor
 
 ln -sf /usr/local/sbin/status /usr/local/bin/status
 ln -sf /usr/local/sbin/rebuild /usr/local/bin/rebuild
 ln -sf /usr/local/sbin/clearlogs /usr/local/bin/clearlogs
 ln -sf /usr/local/sbin/raidcheck /usr/local/bin/raidcheck
 ln -sf /usr/local/sbin/menu /usr/local/bin/menu
+ln -sf /usr/local/sbin/monitor /usr/local/bin/monitor
 
 # Manpages (status, rebuild)
 if [ -d "${FILES_DIR}/usr/local/share/man/man8" ]; then
