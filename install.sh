@@ -63,7 +63,7 @@ ln -sf /usr/local/sbin/raidcheck /usr/local/bin/raidcheck
 ln -sf /usr/local/sbin/menu /usr/local/bin/menu
 ln -sf /usr/local/sbin/monitor /usr/local/bin/monitor
 
-# Manpages (status, rebuild)
+# Manpages (status, rebuild, monitor)
 if [ -d "${FILES_DIR}/usr/local/share/man/man8" ]; then
     mkdir -p /usr/local/share/man/man8
     cp -a "${FILES_DIR}/usr/local/share/man/man8/"*.8 /usr/local/share/man/man8/

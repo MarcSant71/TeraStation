@@ -1,0 +1,45 @@
+.TH MONITOR 8 "December 2026" "TeraStation TS5800D" "System Administration"
+.SH NAME
+monitor \- live curses progress and system resource monitor for RAID operations
+.SH SYNOPSIS
+.B monitor
+[\fB\-d\fR | \fB\-h\fR]
+.SH DESCRIPTION
+.B monitor
+is a live, read-only terminal monitor for the Buffalo TeraStation TS5800D running Debian 12.
+It displays real-time MDADM array operation progress
+.RI ( "RAID CHECK" ,
+.IR REBUILD ,
+.IR RESYNC ,
+or
+.IR IDLE )
+together with CPU, I/O wait, memory, swap, and cached drive temperatures.
+The screen refreshes every second until dismissed with
+.BR q ,
+.BR Esc ,
+or
+.BR Ctrl+C .
+.SH OPTIONS
+.TP
+.I (default)
+Focus view with a full-width progress bar, centered percentage and volume progress,
+speed, elapsed time, ETA, mismatch counter (highlighted when non-zero), CPU/I/O wait,
+RAM/swap, and min/max disk temperatures (polled asynchronously every 60 seconds).
+.TP
+.B \-d
+Detailed side-by-side view showing active volume progress, speed, ETA, mismatch count,
+and queue summary alongside CPU/RAM bars, used/available memory, swap, and load average.
+.TP
+.BR \-h ", " \-\-help
+Show brief usage summary and exit.
+.SH CONTROLS
+.TP
+.BR q ", " Q ", " Esc ", " Ctrl+C
+Exit the monitor and restore the terminal.
+.SH SEE ALSO
+.BR status (8),
+.BR rebuild (8),
+.BR mdadm (8),
+.BR smartctl (8)
+.SH AUTHOR
+Marcelo Santos \- ActionSys
