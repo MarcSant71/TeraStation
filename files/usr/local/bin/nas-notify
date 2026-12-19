@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Send TeraStation alerts (smartd, mdadm, cron) via Telegram Bot API."""
 
+from collections import Counter
 import json
 import os
+import re
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -98,33 +101,115 @@ def is_rebuilding(array_arg: str) -> bool:
     return get_sync_action(array_arg) == "recover"
 
 
-def format_mdadm_event(event: str, array_arg: str = "") -> str:
-    """Format mdadm event names, distinguishing scheduled checkarray from rebuild."""
+def read_flag(flag_path: str) -> tuple[str, int]:
+    """Return (mode, start_epoch) stored in flag_path, or ('', 0)."""
+    if not flag_path or not os.path.isfile(flag_path):
+        return "", 0
+    try:
+        with open(flag_path, "r", encoding="utf-8") as f:
+            parts = f.read().strip().split()
+        mode = parts[0] if parts and parts[0] in ("check", "repair") else "check"
+        epoch = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else int(os.path.getmtime(flag_path))
+        return mode, epoch
+    except (OSError, ValueError):
+        return "check", 0
+
+
+def write_flag(flag_path: str, mode: str) -> None:
+    """Persist active maintenance mode and start timestamp for md_name."""
+    if not flag_path:
+        return
+    try:
+        if os.path.isfile(flag_path):
+            cur_mode, cur_epoch = read_flag(flag_path)
+            if cur_mode == mode and cur_epoch > 0:
+                return
+        with open(flag_path, "w", encoding="utf-8") as f:
+            f.write(f"{mode} {int(time.time())}\n")
+    except OSError:
+        pass
+
+
+def summarize_maintenance(md_name: str, mode: str, start_epoch: int, fallback_detail: str = "") -> str:
+    """Build a single concise summary of mismatches and corrected read errors."""
+    mismatch_cnt = None
+    try:
+        with open(f"/sys/block/{md_name}/md/mismatch_cnt", "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+            if raw.isdigit():
+                mismatch_cnt = int(raw)
+    except OSError:
+        pass
+
+    if mismatch_cnt is None and fallback_detail:
+        m = re.search(r"mismatches found:\s*(\d+)", fallback_detail)
+        if m:
+            mismatch_cnt = int(m.group(1))
+
+    read_errors: Counter[str] = Counter()
+    since_arg = f"@{start_epoch}" if start_epoch > 0 else "-24h"
+    try:
+        res = subprocess.run(
+            ["journalctl", "-k", "--no-pager", "--since", since_arg],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        pattern = re.compile(rf"md/raid:{re.escape(md_name)}: read error corrected .* on (\S+)")
+        for line in res.stdout.splitlines():
+            m = pattern.search(line)
+            if m:
+                read_errors[m.group(1)] += 1
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    parts = []
+    if mismatch_cnt is not None:
+        if mismatch_cnt == 0:
+            parts.append("0 mismatches")
+        elif mode == "repair":
+            parts.append(f"{mismatch_cnt} mismatches repaired")
+        else:
+            parts.append(f"{mismatch_cnt} mismatches found")
+
+    if read_errors:
+        total = sum(read_errors.values())
+        devs = ", ".join(f"{dev}:{cnt}" if cnt > 1 else dev for dev, cnt in sorted(read_errors.items()))
+        parts.append(f"{total} read error(s) corrected ({devs})")
+    else:
+        parts.append("0 read errors")
+
+    return ", ".join(parts)
+
+
+def format_mdadm_event(event: str, array_arg: str = "") -> tuple[str, str, int]:
+    """Format mdadm event names, returning (label, maintenance_mode, start_epoch)."""
     md_name = normalize_md_name(array_arg)
     flag_path = f"/run/nas-notify-check-{md_name}" if md_name else ""
     is_progress = event.startswith("Rebuild") and event[7:].isdigit()
+    cur_action = get_sync_action(array_arg)
 
     if event == "RebuildStarted" or is_progress:
-        if get_sync_action(array_arg) == "check":
-            if flag_path:
-                try:
-                    open(flag_path, "a", encoding="utf-8").close()
-                except OSError:
-                    pass
-            return "CheckStarted" if event == "RebuildStarted" else f"Check {event[7:]}"
+        if cur_action in ("check", "repair"):
+            write_flag(flag_path, cur_action)
+            prefix = "Repair" if cur_action == "repair" else "Check"
+            return (f"{prefix}Started" if event == "RebuildStarted" else f"{prefix} {event[7:]}"), cur_action, 0
     elif event == "RebuildFinished":
-        was_check = bool(flag_path and os.path.isfile(flag_path))
-        if was_check:
+        flag_mode, start_epoch = read_flag(flag_path)
+        if flag_path and os.path.isfile(flag_path):
             try:
                 os.remove(flag_path)
             except OSError:
                 pass
-        if get_sync_action(array_arg) == "check" or was_check:
-            return "CheckFinished"
+        mode = cur_action if cur_action in ("check", "repair") else flag_mode
+        if mode in ("check", "repair"):
+            prefix = "Repair" if mode == "repair" else "Check"
+            return f"{prefix}Finished", mode, start_epoch
 
     if is_progress:
-        return f"Rebuild {event[7:]}"
-    return event
+        return f"Rebuild {event[7:]}", "", 0
+    return event, "", 0
 
 
 def format_message(args: list[str]) -> str:
@@ -133,11 +218,15 @@ def format_message(args: list[str]) -> str:
         return "Alert triggered (no details)"
     if is_mdadm_event(args[0]):
         array_raw = args[1] if len(args) > 1 else ""
-        label = format_mdadm_event(args[0], array_raw)
+        label, mode, start_epoch = format_mdadm_event(args[0], array_raw)
         array = array_raw.replace("/dev/md/", "/dev/md")
+        md_name = normalize_md_name(array_raw)
         if array in ARRAY_TYPES:
             array = f"{array} ({ARRAY_TYPES[array]})"
         device = args[2] if len(args) > 2 else ""
+        if label in ("CheckFinished", "RepairFinished") and md_name:
+            summary = summarize_maintenance(md_name, mode, start_epoch, device)
+            return f"{label}: {array} - {summary}"
         details = " ".join(p for p in (array, device) if p)
         return f"{label}: {details}".strip()
     return " ".join(args)
