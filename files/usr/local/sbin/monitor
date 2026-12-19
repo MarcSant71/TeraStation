@@ -2,7 +2,7 @@
 """
 TeraStation TS5800D - Live Storage & Resource Monitor (curses)
 Displays active RAID operation progress (check/repair/rebuild) alongside CPU & RAM.
-Usage: monitor [-1|-2]
+Usage: monitor [-d]
 """
 
 import curses
@@ -26,10 +26,10 @@ ARRAYS = [
 
 
 def usage() -> None:
-    print("Usage: monitor [-1|-2]")
-    print("  -1   Focus view: wide active operation bar + compact telemetry (default)")
-    print("  -2   Full view: side-by-side progress details and system metrics")
-    print("  -h   Show this help message")
+    print("Usage: monitor [-d]")
+    print("  (default)   Focus view: wide active operation bar + compact telemetry")
+    print("  -d          Detailed view: side-by-side progress details and system metrics")
+    print("  -h          Show this help message")
 
 
 def parse_args(argv: list[str]) -> int:
@@ -39,8 +39,8 @@ def parse_args(argv: list[str]) -> int:
     if arg in ("-h", "--help"):
         usage()
         sys.exit(0)
-    if arg in ("-1", "-2"):
-        return int(arg[1])
+    if arg == "-d":
+        return 2
     print(f"ERROR: Unknown option '{arg}'.", file=sys.stderr)
     usage()
     sys.exit(1)

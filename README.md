@@ -54,6 +54,7 @@ A complete RAID management, SMART monitoring, hardware control, and iSCSI storag
     * **`CRITICAL`** (magenta): Active unreadable sectors (`PEND > 0` or `Offline_Uncorrectable > 0`).
     * **`FAILED`** (red): SMART self-assessment failed or bay empty.
 * **`rebuild`:** Guided disk replacement and array provisioning utility (`man rebuild`) accepting bay numbers (`rebuild 1`..`8`), device paths, automatic single-failed-disk detection, or initial creation (`--init-storage`). Includes safeguards against wiping healthy/rebuilding drives, clones GPT partition tables, synchronizes `md0`/`md1`/`md2`, installs GRUB on the new drive, and automatically refreshes `smartmontools` and `disk-health` so hot-swapped drives are monitored immediately.
+* **`monitor` / `monitor -d`:** Live `curses` progress and resource monitor showing active RAID operations (`RAID CHECK`, `REBUILD`, `RESYNC`, `IDLE`), ETA/elapsed time, mismatch count, CPU/I/O wait, RAM/swap, and cached drive temperatures (`-d` for side-by-side detailed view; press `q` to quit).
 
 ### 3. Unified SMART Health, Scrubbing & Telegram Alerts
 * **Hourly Baseline Check (`disk-health.timer` / `disk-health-check`):** Uses the same `disk_health.py` logic as `status -d`, tracks per-serial baselines in `/var/lib/smartmontools/disk-health.json`, prunes removed drives, and triggers Telegram alerts + `/var/lib/smartmontools/alerts/<SERIAL>` (blinking front INFO LED and `ALERT` in `status -a`) only on status transitions or counter increases (`REALLOC`, `PEND`, `UNCORR`, `OFFUNC`).
