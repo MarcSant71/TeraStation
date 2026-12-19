@@ -15,14 +15,15 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 ARRAYS=(md0 md1 md2)
+SYNC_MODE="repair"
 PID_FILE="/run/terastation_raidcheck.pid"
 STATE_FILE="/var/lib/terastation/raidcheck.state"
 
 usage() {
     echo -e "${BOLD}Usage:${NC} raidcheck [status|start|stop]"
-    echo "  status   Show current sync action, progress, and mismatch counts (default)"
-    echo "  start    Start parity check on all healthy idle arrays"
-    echo "  stop     Stop an active parity check without touching rebuilds"
+    echo "  status   Show current sync state, progress, and mismatch counts (default)"
+    echo "  start    Start parity check/repair on all healthy idle arrays"
+    echo "  stop     Stop an active parity check/repair without touching rebuilds"
 }
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -100,7 +101,7 @@ print_table() {
         degraded=$(cat "${sysdir}/degraded" 2>/dev/null || echo "?")
         mismatch=$(cat "${sysdir}/mismatch_cnt" 2>/dev/null || echo "-")
 
-        if [ "$action" = "check" ]; then
+        if [ "$action" = "check" ] || [ "$action" = "repair" ]; then
             found_check=1
         fi
         if [ "$action" != "idle" ]; then
@@ -148,7 +149,9 @@ PYEOF
             state="degraded"
         fi
         local display_action="$action"
-        [ "$action" = "check" ] && display_action="running"
+        if [ "$action" = "check" ] || [ "$action" = "repair" ]; then
+            display_action="running"
+        fi
         printf "%-9s %-14s %-9s %-9s %s\n" "/dev/${md}" "$state" "$display_action" "$mismatch" "$prog"
     done
     if [ -n "$_out_var" ]; then
@@ -194,7 +197,7 @@ start_checks() {
 
         if [ "$degraded" != "0" ]; then
             skipped=$((skipped + 1))
-        elif [ "$action" = "check" ]; then
+        elif [ "$action" = "check" ] || [ "$action" = "repair" ]; then
             active_prev="$md"
         elif [ "$action" != "idle" ]; then
             skipped=$((skipped + 1))
@@ -214,7 +217,7 @@ start_checks() {
         else
             local first="${queue[0]}"
             echo 0 > "/sys/block/${first}/md/sync_min" 2>/dev/null || true
-            if echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null; then
+            if echo "$SYNC_MODE" > "/sys/block/${first}/md/sync_action" 2>/dev/null; then
                 started=1
                 queued=$((${#queue[@]} - 1))
                 coord_list=("${queue[@]}")
@@ -253,7 +256,7 @@ stop_checks() {
         [ -d "$sysdir" ] || continue
         local action
         action=$(cat "${sysdir}/sync_action" 2>/dev/null || echo "idle")
-        if [ "$action" = "check" ]; then
+        if [ "$action" = "check" ] || [ "$action" = "repair" ]; then
             if echo idle > "${sysdir}/sync_action" 2>/dev/null; then
                 echo 0 > "${sysdir}/sync_min" 2>/dev/null || true
                 stopped=$((stopped + 1))
@@ -295,7 +298,7 @@ for md in arrays:
     except OSError:
         continue
 
-    if action == "check":
+    if action in ("check", "repair"):
         found_active = True
         sync_min = 0
         try:
@@ -378,7 +381,7 @@ PYEOF
     [ "${#to_resume[@]}" -gt 0 ] || return 0
     local first="${to_resume[0]}"
     echo "$first_min" > "/sys/block/${first}/md/sync_min" 2>/dev/null || true
-    echo check > "/sys/block/${first}/md/sync_action" 2>/dev/null || return 0
+    echo "$SYNC_MODE" > "/sys/block/${first}/md/sync_action" 2>/dev/null || return 0
 
     if [ "${#to_resume[@]}" -gt 1 ]; then
         if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
@@ -406,7 +409,7 @@ run_queue() {
         act=$(cat "/sys/block/${next}/md/sync_action" 2>/dev/null || echo busy)
         if [ "$deg" = "0" ] && [ "$act" = "idle" ]; then
             echo 0 > "/sys/block/${next}/md/sync_min" 2>/dev/null || true
-            echo check > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
+            echo "$SYNC_MODE" > "/sys/block/${next}/md/sync_action" 2>/dev/null || true
         fi
         prev="$next"
     done
