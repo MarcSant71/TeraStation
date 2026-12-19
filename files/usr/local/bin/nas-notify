@@ -193,8 +193,7 @@ def format_mdadm_event(event: str, array_arg: str = "") -> tuple[str, str, int]:
     if event == "RebuildStarted" or is_progress:
         if cur_action in ("check", "repair"):
             write_flag(flag_path, cur_action)
-            prefix = "Repair" if cur_action == "repair" else "Check"
-            return (f"{prefix}Started" if event == "RebuildStarted" else f"{prefix} {event[7:]}"), cur_action, 0
+            return ("CheckStarted" if event == "RebuildStarted" else f"Check {event[7:]}"), cur_action, 0
     elif event == "RebuildFinished":
         flag_mode, start_epoch = read_flag(flag_path)
         if flag_path and os.path.isfile(flag_path):
@@ -204,8 +203,7 @@ def format_mdadm_event(event: str, array_arg: str = "") -> tuple[str, str, int]:
                 pass
         mode = cur_action if cur_action in ("check", "repair") else flag_mode
         if mode in ("check", "repair"):
-            prefix = "Repair" if mode == "repair" else "Check"
-            return f"{prefix}Finished", mode, start_epoch
+            return "CheckFinished", mode, start_epoch
 
     if is_progress:
         return f"Rebuild {event[7:]}", "", 0
@@ -224,7 +222,7 @@ def format_message(args: list[str]) -> str:
         if array in ARRAY_TYPES:
             array = f"{array} ({ARRAY_TYPES[array]})"
         device = args[2] if len(args) > 2 else ""
-        if label in ("CheckFinished", "RepairFinished") and md_name:
+        if label == "CheckFinished" and md_name:
             summary = summarize_maintenance(md_name, mode, start_epoch, device)
             return f"{label}: {array} - {summary}"
         details = " ".join(p for p in (array, device) if p)
