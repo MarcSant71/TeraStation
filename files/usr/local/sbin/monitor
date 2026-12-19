@@ -2,7 +2,7 @@
 """
 TeraStation TS5800D - Live Storage & Resource Monitor (curses)
 Displays active RAID operation progress (check/repair/rebuild) alongside CPU & RAM.
-Usage: monitor [-1|-2|-3]
+Usage: monitor [-1|-2]
 """
 
 import curses
@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 os.environ.setdefault("ESCDELAY", "25")
@@ -25,10 +26,9 @@ ARRAYS = [
 
 
 def usage() -> None:
-    print("Usage: monitor [-1|-2|-3]")
-    print("  -1   Focus view: wide active operation bar + compact CPU/RAM (default)")
-    print("  -2   Overview: one progress bar per array + CPU/RAM bars")
-    print("  -3   Full view: side-by-side progress details and system metrics")
+    print("Usage: monitor [-1|-2]")
+    print("  -1   Focus view: wide active operation bar + compact telemetry (default)")
+    print("  -2   Full view: side-by-side progress details and system metrics")
     print("  -h   Show this help message")
 
 
@@ -39,7 +39,7 @@ def parse_args(argv: list[str]) -> int:
     if arg in ("-h", "--help"):
         usage()
         sys.exit(0)
-    if arg in ("-1", "-2", "-3"):
+    if arg in ("-1", "-2"):
         return int(arg[1])
     print(f"ERROR: Unknown option '{arg}'.", file=sys.stderr)
     usage()
@@ -375,44 +375,6 @@ def footer_text() -> str:
     return f"Refresh: 1s | Last update: {datetime.now().strftime('%H:%M:%S')} | Press q: Quit"
 
 
-def render_level_2(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
-    """Overview: one progress bar per array + CPU/RAM bars."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", footer_text())
-    green = curses.color_pair(3) | curses.A_BOLD
-    yellow = curses.color_pair(4) | curses.A_BOLD
-    red = curses.color_pair(5) | curses.A_BOLD
-    cyan = curses.color_pair(1)
-    white = curses.color_pair(2)
-    bold = curses.color_pair(2) | curses.A_BOLD
-
-    safe_addstr(stdscr, top_y, left_x, f"Operation : {op_label}", bold)
-    bar_w = max(20, inner_w - 50)
-
-    for idx, a in enumerate(arrays):
-        y = top_y + 2 + idx
-        mm_val = int(a["mismatch"]) if str(a["mismatch"]).isdigit() else 0
-        if a["status"] == "running":
-            pct = a["pct"] or 0.0
-            detail = f"{a['speed']}  ETA {a['eta']}"
-            line = f"/dev/{a['md']}  [{make_bar(pct, bar_w)}] {pct:5.1f}%  {detail}"
-            safe_addstr(stdscr, y, left_x, line, yellow)
-            if mm_val > 0:
-                safe_addstr(stdscr, y, left_x + len(line), f"  mm:{mm_val}", red)
-        elif a["status"] == "queued":
-            safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  queued", cyan)
-        elif a["status"] == "degraded":
-            safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  DEGRADED ({a['members']})", red)
-        else:
-            line = f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  idle ({a['state']})"
-            safe_addstr(stdscr, y, left_x, line, green)
-            if mm_val > 0:
-                safe_addstr(stdscr, y, left_x + len(line), f"  mm:{mm_val}", yellow)
-
-    safe_addstr(stdscr, top_y + 6, left_x, f"CPU       [{make_bar(cpu['total'], bar_w)}] {cpu['total']:5.1f}%  (load {load1}, wa {cpu['wa']:.0f}%)", white)
-    safe_addstr(stdscr, top_y + 7, left_x, f"RAM       [{make_bar(mem['pct'], bar_w)}] {mem['pct']:5.1f}%  {mem['used']} / {mem['total']} MiB ({mem['avail']} avail)", white)
-    safe_addstr(stdscr, top_y + 8, left_x, f"Swap      {mem['swap_used']} / {mem['swap_total']} MiB", white)
-
-
 def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
     """Focus view: large active operation bar + compact telemetry (default)."""
     top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -1 | {op_label}", footer_text())
@@ -461,12 +423,12 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
         safe_addstr(stdscr, top_y + 9, left_x, "Disk Temps: ", white)
         safe_addstr(stdscr, top_y + 9, left_x + 12, f"min {t_min}°C | max {t_max}°C", temp_attr)
     else:
-        safe_addstr(stdscr, top_y + 9, left_x, "Disk Temps: -", white)
+        safe_addstr(stdscr, top_y + 9, left_x, "Disk Temps: reading...", white)
 
 
-def render_level_3(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
+def render_level_2(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
     """Full view: side-by-side operation details and system metrics."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -3 | {op_label}", footer_text())
+    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", footer_text())
     green = curses.color_pair(3) | curses.A_BOLD
     yellow = curses.color_pair(4) | curses.A_BOLD
     red = curses.color_pair(5) | curses.A_BOLD
@@ -509,8 +471,9 @@ def render_level_3(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
             safe_addstr(stdscr, top_y + 4 + idx, left_x + len(prefix), mm_txt, mm_attr)
             safe_addstr(stdscr, top_y + 4 + idx, left_x + len(prefix) + len(mm_txt), ")", white)
 
-    queue_line = " | ".join(f"{a['md']}:{a['status']}" for a in arrays)
-    safe_addstr(stdscr, top_y + 8, left_x, f"Queue    : {queue_line}", white)
+    short_status = {"running": "run", "queued": "queue", "degraded": "deg", "idle": "idle"}
+    queue_line = " ".join(f"{a['md']}:{short_status.get(a['status'], a['status'])}" for a in arrays)
+    safe_addstr(stdscr, top_y + 8, left_x, f"Queue: {queue_line}"[:left_w], white)
 
     safe_addstr(stdscr, top_y + 2, col_r, f"CPU  [{make_bar(cpu['total'], bar_right)}] {cpu['total']:5.1f}%", white)
     safe_addstr(stdscr, top_y + 3, col_r, f"RAM  [{make_bar(mem['pct'], bar_right)}] {mem['pct']:5.1f}%", white)
@@ -532,56 +495,66 @@ def run_monitor(stdscr, level: int) -> None:
     prev_cpu = read_cpu_counters()
     time.sleep(0.15)
 
-    cached_temps: tuple[int | None, int | None] = (None, None)
-    last_temp_ts = 0.0
+    temp_state: list[tuple[int | None, int | None]] = [(None, None)]
+    stop_event = threading.Event()
+
+    def temp_worker() -> None:
+        while not stop_event.is_set():
+            t = read_disk_temps()
+            if t != (None, None):
+                temp_state[0] = t
+            stop_event.wait(60.0)
+
+    if level == 1:
+        threading.Thread(target=temp_worker, daemon=True).start()
+
     cached_start_md = ""
     cached_start_epoch = 0
 
-    renderers = {1: render_level_1, 2: render_level_2, 3: render_level_3}
+    renderers = {1: render_level_1, 2: render_level_2}
 
-    while True:
-        cur_cpu = read_cpu_counters()
-        dt = max(1, cur_cpu[0] - prev_cpu[0])
-        du = max(0, cur_cpu[1] - prev_cpu[1])
-        ds = max(0, cur_cpu[2] - prev_cpu[2])
-        di = max(0, cur_cpu[3] - prev_cpu[3])
-        dw = max(0, cur_cpu[4] - prev_cpu[4])
-        prev_cpu = cur_cpu
+    try:
+        while True:
+            cur_cpu = read_cpu_counters()
+            dt = max(1, cur_cpu[0] - prev_cpu[0])
+            du = max(0, cur_cpu[1] - prev_cpu[1])
+            ds = max(0, cur_cpu[2] - prev_cpu[2])
+            di = max(0, cur_cpu[3] - prev_cpu[3])
+            dw = max(0, cur_cpu[4] - prev_cpu[4])
+            prev_cpu = cur_cpu
 
-        cpu = {
-            "total": max(0.0, min(100.0, (dt - di - dw) / dt * 100.0)),
-            "user": du / dt * 100.0,
-            "sys": ds / dt * 100.0,
-            "wa": dw / dt * 100.0,
-        }
-        mem = read_mem_info()
-        load1 = read_load1()
-        op_label, arrays = read_raid_snapshot()
+            cpu = {
+                "total": max(0.0, min(100.0, (dt - di - dw) / dt * 100.0)),
+                "user": du / dt * 100.0,
+                "sys": ds / dt * 100.0,
+                "wa": dw / dt * 100.0,
+            }
+            mem = read_mem_info()
+            load1 = read_load1()
+            op_label, arrays = read_raid_snapshot()
 
-        now_ts = time.time()
-        if level == 1 and (now_ts - last_temp_ts >= 60.0 or last_temp_ts == 0.0):
-            cached_temps = read_disk_temps()
-            last_temp_ts = now_ts
+            now_ts = time.time()
+            active = next((a for a in arrays if a["status"] == "running"), None)
+            elapsed_str = "-"
+            if active:
+                if active["md"] != cached_start_md or cached_start_epoch == 0:
+                    cached_start_md = active["md"]
+                    cached_start_epoch = read_op_start_epoch(active["md"])
+                if cached_start_epoch > 0:
+                    elapsed_str = fmt_duration(int(now_ts) - cached_start_epoch)
+            else:
+                cached_start_md = ""
+                cached_start_epoch = 0
 
-        active = next((a for a in arrays if a["status"] == "running"), None)
-        elapsed_str = "-"
-        if active:
-            if active["md"] != cached_start_md or cached_start_epoch == 0:
-                cached_start_md = active["md"]
-                cached_start_epoch = read_op_start_epoch(active["md"])
-            if cached_start_epoch > 0:
-                elapsed_str = fmt_duration(int(now_ts) - cached_start_epoch)
-        else:
-            cached_start_md = ""
-            cached_start_epoch = 0
+            extra = {"temps": temp_state[0], "elapsed": elapsed_str}
+            renderers[level](stdscr, op_label, arrays, cpu, mem, load1, extra)
+            stdscr.refresh()
 
-        extra = {"temps": cached_temps, "elapsed": elapsed_str}
-        renderers[level](stdscr, op_label, arrays, cpu, mem, load1, extra)
-        stdscr.refresh()
-
-        ch = stdscr.getch()
-        if ch in (ord("q"), ord("Q"), 27):
-            break
+            ch = stdscr.getch()
+            if ch in (ord("q"), ord("Q"), 27):
+                break
+    finally:
+        stop_event.set()
 
 
 def main() -> int:
