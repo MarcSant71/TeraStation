@@ -213,9 +213,9 @@ def fmt_eta(blk):
 b0 = re.search(r'^md0\s*:.*?(?=\n\s*\n|\Z)', mdstat, re.MULTILINE | re.DOTALL)
 b1 = re.search(r'^md1\s*:.*?(?=\n\s*\n|\Z)', mdstat, re.MULTILINE | re.DOTALL)
 b2 = re.search(r'^md2\s*:.*?(?=\n\s*\n|\Z)', mdstat, re.MULTILINE | re.DOTALL)
-m0 = re.search(r'(recovery|resync|check)\s*=\s*([0-9\.]+)%', b0.group(0)) if b0 else None
-m1 = re.search(r'(recovery|resync|check)\s*=\s*([0-9\.]+)%', b1.group(0)) if b1 else None
-m2 = re.search(r'(recovery|resync|check)\s*=\s*([0-9\.]+)%', b2.group(0)) if b2 else None
+m0 = re.search(r'(recovery|resync|check|repair)\s*=\s*([0-9\.]+)%', b0.group(0)) if b0 else None
+m1 = re.search(r'(recovery|resync|check|repair)\s*=\s*([0-9\.]+)%', b1.group(0)) if b1 else None
+m2 = re.search(r'(recovery|resync|check|repair)\s*=\s*([0-9\.]+)%', b2.group(0)) if b2 else None
 
 if m0:
     pct0 = float(m0.group(2))
@@ -420,7 +420,7 @@ for md, vtype, level, info in specs:
     elif degraded > 0:
         st, col = "DEGRADED", "RED"
     elif action != "idle":
-        st, col = action.upper(), "YELLOW"
+        st, col = ("CHECK" if action == "repair" else action.upper()), "YELLOW"
     else:
         st, col = "ONLINE", "GREEN"
 
@@ -447,6 +447,8 @@ if ! grep -q "^md2 :" <<< "$mdstat_raw" || grep -q "^md2 : inactive" <<< "$mdsta
 elif [ -f /sys/block/md2/md/degraded ] && [ "$(cat /sys/block/md2/md/degraded 2>/dev/null)" -ge 2 ]; then
     md2_dead=1
 fi
+md0_action=$(cat /sys/block/md0/md/sync_action 2>/dev/null || true)
+md1_action=$(cat /sys/block/md1/md/sync_action 2>/dev/null || true)
 md2_action=$(cat /sys/block/md2/md/sync_action 2>/dev/null || true)
 os_rebuilding=0
 for _os_md in md0 md1; do
@@ -481,7 +483,7 @@ elif [ "$REBUILDING_COUNT" -gt 0 ]; then
     else
         echo -e "${YELLOW}${BOLD}STATUS: Stage 2/2 - Rebuilding RAID-5${pct_info}.${NC}"
     fi
-elif [ "$md2_action" == "resync" ] || [ "$md2_action" == "check" ]; then
+elif [ "$md2_action" == "resync" ] || [ "$md2_action" == "check" ] || [ "$md2_action" == "repair" ]; then
     pct_info=" (syncing)"
     if [ -n "$REBUILD_PCT" ]; then
         if [ -n "$REBUILD_ETA" ]; then
@@ -490,7 +492,11 @@ elif [ "$md2_action" == "resync" ] || [ "$md2_action" == "check" ]; then
             pct_info=" (${REBUILD_PCT})"
         fi
     fi
-    echo -e "${YELLOW}${BOLD}STATUS: Array ${md2_action} in progress on $ARRAY_DEV${pct_info}.${NC}"
+    disp_act="$md2_action"
+    [ "$disp_act" == "repair" ] && disp_act="check"
+    echo -e "${YELLOW}${BOLD}STATUS: Array ${disp_act} in progress on $ARRAY_DEV${pct_info}.${NC}"
+elif [ "$md0_action" == "check" ] || [ "$md0_action" == "repair" ] || [ "$md1_action" == "check" ] || [ "$md1_action" == "repair" ]; then
+    echo -e "${YELLOW}${BOLD}STATUS: Array check in progress on OS volume.${NC}"
 elif [ "$ALERT_COUNT" -eq 1 ]; then
     echo -e "${YELLOW}${BOLD}STATUS: SMART alert on ${ALERT_FIRST_DEV} - check: status -d.${NC}"
     _alert_printed=1

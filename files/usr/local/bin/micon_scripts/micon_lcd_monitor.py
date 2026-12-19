@@ -206,7 +206,7 @@ def _read_md_sync(md_name, mdstat_content=None):
     try:
         with open(os.path.join(md_dir, "sync_action"), "r") as f:
             action = f.read().strip()
-        if action not in ("recover", "resync", "check"):
+        if action not in ("recover", "resync", "check", "repair"):
             return action, None, is_degraded
 
         # /proc/mdstat updates live every second, whereas sysfs sync_completed only
@@ -221,7 +221,7 @@ def _read_md_sync(md_name, mdstat_content=None):
             m_blk = re.search(rf'(?ms)^{re.escape(md_name)}\s*:.*?(?=^\S|\Z)', mdstat_content)
             if m_blk:
                 blk = m_blk.group(0)
-                m_prog = re.search(r'(?:recovery|resync|check)\s*=\s*([0-9.]+)%\s*\((\d+)/(\d+)\)', blk)
+                m_prog = re.search(r'(?:recovery|resync|check|repair)\s*=\s*([0-9.]+)%\s*\((\d+)/(\d+)\)', blk)
                 if m_prog:
                     done_kb = int(m_prog.group(2))
                     total_kb = int(m_prog.group(3))
@@ -301,12 +301,12 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
     md_sys_running = (pct0 is not None or pct1 is not None)
     md_data_running = (pct2 is not None)
     md_sys_queued = (
-        act0 in ("recover", "resync", "check")
-        or act1 in ("recover", "resync", "check")
+        act0 in ("recover", "resync", "check", "repair")
+        or act1 in ("recover", "resync", "check", "repair")
         or _md_has_spare("md0")
         or _md_has_spare("md1")
     )
-    md_data_queued = (act2 in ("recover", "resync", "check") or _md_has_spare("md2"))
+    md_data_queued = (act2 in ("recover", "resync", "check", "repair") or _md_has_spare("md2"))
 
     if not (md_sys_running or md_data_running or md_sys_queued or md_data_queued):
         return False, "", ""
@@ -320,7 +320,7 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
         p1 = pct1 if (pct1 is not None and not (act1 == "resync" and target_disk)) else (0.0 if deg1 else 100.0)
         overall_pct = (p0 * 0.862) + (p1 * 0.138)
         val = _fmt_pct(overall_pct)
-        if (act0 == "check" or act1 == "check") and not target_disk:
+        if (act0 in ("check", "repair") or act1 in ("check", "repair")) and not target_disk:
             title = "RAID CHECK: OS  "
         else:
             title = f"REBUILD1: DISK {target_disk}" if target_disk else "REBUILD1: RAID  "
@@ -331,7 +331,7 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
     if md_data_running:
         target_disk = _find_target_disk(hint_disk=hint_disk, md_names=("md2", "md0", "md1"))
         val = _fmt_pct(pct2)
-        if act2 == "check" and not target_disk:
+        if act2 in ("check", "repair") and not target_disk:
             title = "RAID CHECK: DATA"
         else:
             title = f"REBUILD2: DISK {target_disk}" if target_disk else "REBUILD2: RAID  "
@@ -340,7 +340,7 @@ def check_rebuild_progress(pool_name="storage", hint_disk=None):
 
     # 3. Fallback when an array is queued/starting without active percentage yet
     target_disk = _find_target_disk(hint_disk=hint_disk)
-    if not target_disk and (act0 == "check" or act1 == "check" or act2 == "check"):
+    if not target_disk and (act0 in ("check", "repair") or act1 in ("check", "repair") or act2 in ("check", "repair")):
         title = "RAID CHECK:     "
     else:
         stage = "REBUILD1" if md_sys_queued else "REBUILD2"
