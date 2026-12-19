@@ -390,16 +390,23 @@ def render_level_2(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
 
     for idx, a in enumerate(arrays):
         y = top_y + 2 + idx
+        mm_val = int(a["mismatch"]) if str(a["mismatch"]).isdigit() else 0
         if a["status"] == "running":
             pct = a["pct"] or 0.0
             detail = f"{a['speed']}  ETA {a['eta']}"
-            safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(pct, bar_w)}] {pct:5.1f}%  {detail}", yellow)
+            line = f"/dev/{a['md']}  [{make_bar(pct, bar_w)}] {pct:5.1f}%  {detail}"
+            safe_addstr(stdscr, y, left_x, line, yellow)
+            if mm_val > 0:
+                safe_addstr(stdscr, y, left_x + len(line), f"  mm:{mm_val}", red)
         elif a["status"] == "queued":
             safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  queued", cyan)
         elif a["status"] == "degraded":
             safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  DEGRADED ({a['members']})", red)
         else:
-            safe_addstr(stdscr, y, left_x, f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  idle ({a['state']})", green)
+            line = f"/dev/{a['md']}  [{make_bar(0.0, bar_w)}]  idle ({a['state']})"
+            safe_addstr(stdscr, y, left_x, line, green)
+            if mm_val > 0:
+                safe_addstr(stdscr, y, left_x + len(line), f"  mm:{mm_val}", yellow)
 
     safe_addstr(stdscr, top_y + 6, left_x, f"CPU       [{make_bar(cpu['total'], bar_w)}] {cpu['total']:5.1f}%  (load {load1}, wa {cpu['wa']:.0f}%)", white)
     safe_addstr(stdscr, top_y + 7, left_x, f"RAM       [{make_bar(mem['pct'], bar_w)}] {mem['pct']:5.1f}%  {mem['used']} / {mem['total']} MiB ({mem['avail']} avail)", white)
@@ -486,12 +493,21 @@ def render_level_3(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
         safe_addstr(stdscr, top_y + 4, left_x, f"Volume   : /dev/{active['md']} ({active['level']} {active['members']})", white)
         safe_addstr(stdscr, top_y + 5, left_x, f"Speed    : {active['speed']}", white)
         safe_addstr(stdscr, top_y + 6, left_x, f"ETA      : {active['eta']}", white)
-        safe_addstr(stdscr, top_y + 7, left_x, f"Mismatch : {active['mismatch']}", white)
+        mm_val = int(active["mismatch"]) if str(active["mismatch"]).isdigit() else 0
+        mm_attr = yellow if mm_val > 0 else green
+        safe_addstr(stdscr, top_y + 7, left_x, "Mismatch : ", white)
+        safe_addstr(stdscr, top_y + 7, left_x + 11, f"{active['mismatch']}", mm_attr)
     else:
         col = red if op_label == "DEGRADED" else green
         safe_addstr(stdscr, top_y + 2, left_x, "No active parity/rebuild job", col)
         for idx, a in enumerate(arrays):
-            safe_addstr(stdscr, top_y + 4 + idx, left_x, f"/dev/{a['md']} : {a['state']} ({a['members']}, mm={a['mismatch']})", white)
+            mm_val = int(a["mismatch"]) if str(a["mismatch"]).isdigit() else 0
+            mm_attr = yellow if mm_val > 0 else green
+            prefix = f"/dev/{a['md']} : {a['state']} ({a['members']}, "
+            safe_addstr(stdscr, top_y + 4 + idx, left_x, prefix, white)
+            mm_txt = f"mm={a['mismatch']}"
+            safe_addstr(stdscr, top_y + 4 + idx, left_x + len(prefix), mm_txt, mm_attr)
+            safe_addstr(stdscr, top_y + 4 + idx, left_x + len(prefix) + len(mm_txt), ")", white)
 
     queue_line = " | ".join(f"{a['md']}:{a['status']}" for a in arrays)
     safe_addstr(stdscr, top_y + 8, left_x, f"Queue    : {queue_line}", white)
