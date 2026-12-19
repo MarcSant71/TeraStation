@@ -377,7 +377,7 @@ def footer_text() -> str:
 
 def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
     """Focus view: large active operation bar + compact telemetry (default)."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -1 | {op_label}", footer_text())
+    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor | {op_label}", footer_text())
     green = curses.color_pair(3) | curses.A_BOLD
     yellow = curses.color_pair(4) | curses.A_BOLD
     red = curses.color_pair(5) | curses.A_BOLD
@@ -428,7 +428,7 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
 
 def render_level_2(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
     """Full view: side-by-side operation details and system metrics."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", footer_text())
+    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor Detailed | {op_label}", footer_text())
     green = curses.color_pair(3) | curses.A_BOLD
     yellow = curses.color_pair(4) | curses.A_BOLD
     red = curses.color_pair(5) | curses.A_BOLD
