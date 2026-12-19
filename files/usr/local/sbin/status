@@ -162,7 +162,8 @@ for bay, dev_path, msg in alert_details:
     wrapped = textwrap.fill(f"ALERT : {bay} ({dev_path}): {msg}", width=79, subsequent_indent="        ")
     print(f"{YELLOW}{wrapped}{NC}")
 print("-------------------------------------------------------------------------------")
-print(f"Commands: {GREEN}menu{NC} | {GREEN}status [-a|-d]{NC} | {GREEN}raidcheck{NC} | {GREEN}rebuild{NC} | {GREEN}clearlogs{NC}")
+import subprocess
+subprocess.run(["/usr/local/lib/terastation/footer"], check=False)
 print("")
 PYEOF
     exit 0
@@ -514,5 +515,5 @@ elif [ "$_alert_printed" -eq 0 ] && [ "$ALERT_COUNT" -gt 1 ]; then
     echo -e "${YELLOW}${BOLD}ALERT : SMART on ${_alert_list} - check: status -d.${NC}"
 fi
 echo -e "-------------------------------------------------------------------------------"
-echo -e "Commands: ${GREEN}menu${NC} | ${GREEN}status [-a|-d]${NC} | ${GREEN}raidcheck${NC} | ${GREEN}rebuild${NC} | ${GREEN}clearlogs${NC}"
+/usr/local/lib/terastation/footer
 echo ""

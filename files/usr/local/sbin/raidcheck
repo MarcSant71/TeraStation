@@ -433,5 +433,5 @@ case "$ACTION" in
     stop)   stop_checks ;;
 esac
 echo "-------------------------------------------------------------------------------"
-echo -e "Commands: ${GREEN}menu${NC} | ${GREEN}status [-a|-d]${NC} | ${GREEN}raidcheck${NC} | ${GREEN}rebuild${NC} | ${GREEN}clearlogs${NC}"
+/usr/local/lib/terastation/footer
 echo ""

@@ -84,6 +84,7 @@ if [ -d "${FILES_DIR}/usr/local/lib/terastation" ]; then
     mkdir -p /usr/local/lib/terastation
     cp -a "${FILES_DIR}/usr/local/lib/terastation/"* /usr/local/lib/terastation/
     chmod 644 /usr/local/lib/terastation/*.py 2>/dev/null || true
+    chmod 755 /usr/local/lib/terastation/footer 2>/dev/null || true
 fi
 
 # Outros binarios de apoio

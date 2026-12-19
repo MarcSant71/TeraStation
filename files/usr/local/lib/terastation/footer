@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Single source of truth for the CLI commands footer shown after TeraStation utilities.
+GREEN='\033[1;32m'
+NC='\033[0m'
+printf "Commands: ${GREEN}menu${NC} | ${GREEN}status [-a|-d]${NC} | ${GREEN}monitor${NC} | ${GREEN}raidcheck${NC} | ${GREEN}rebuild${NC} | ${GREEN}clearlogs${NC}\n"
