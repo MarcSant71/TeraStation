@@ -2,7 +2,7 @@
 """
 TeraStation TS5800D - Live Storage & Resource Monitor (curses)
 Displays active RAID operation progress (check/repair/rebuild) alongside CPU & RAM.
-Usage: monitor [-1|-2|-3]
+Usage: monitor [-2|-3]
 """
 
 import curses
@@ -23,21 +23,20 @@ ARRAYS = [
 
 
 def usage() -> None:
-    print("Usage: monitor [-1|-2|-3]")
-    print("  -1   Simple view: active operation bar + compact CPU/RAM (default)")
-    print("  -2   Medium view: one progress bar per array + CPU/RAM bars")
+    print("Usage: monitor [-2|-3]")
+    print("  -2   Medium view: one progress bar per array + CPU/RAM bars (default)")
     print("  -3   Full view: side-by-side progress details and system metrics")
     print("  -h   Show this help message")
 
 
 def parse_args(argv: list[str]) -> int:
     if len(argv) == 1:
-        return 1
+        return 2
     arg = argv[1]
     if arg in ("-h", "--help"):
         usage()
         sys.exit(0)
-    if arg in ("-1", "-2", "-3"):
+    if arg in ("-2", "-3"):
         return int(arg[1])
     print(f"ERROR: Unknown option '{arg}'.", file=sys.stderr)
     usage()
@@ -276,37 +275,6 @@ def read_raid_snapshot() -> tuple[str, list[dict]]:
     return op_label, arrays
 
 
-def render_level_1(stdscr, op_label, arrays, cpu, mem, load1) -> None:
-    """Simple view: large active operation bar + compact CPU/RAM line."""
-    top_y, left_x, inner_w = draw_frame(stdscr, op_label, "Refresh: 1s | Press q: Quit")
-    green = curses.color_pair(3) | curses.A_BOLD
-    yellow = curses.color_pair(4) | curses.A_BOLD
-    red = curses.color_pair(5) | curses.A_BOLD
-    white = curses.color_pair(2)
-    bold = curses.color_pair(2) | curses.A_BOLD
-
-    active = next((a for a in arrays if a["status"] == "running"), None)
-    stage_str = " | ".join(f"{a['md']}: {a['status']}" for a in arrays)
-
-    if active:
-        pct = active["pct"] or 0.0
-        col = yellow if op_label != "DEGRADED" else red
-        safe_addstr(stdscr, top_y, left_x, f"Active Volume : /dev/{active['md']} ({active['role']} - {active['level']} {active['members']})", bold)
-        safe_addstr(stdscr, top_y + 1, left_x, f"Queue         : {stage_str}", white)
-        bar_w = max(20, inner_w - 10)
-        safe_addstr(stdscr, top_y + 3, left_x, f"[{make_bar(pct, bar_w)}] {pct:5.1f}%", col)
-        safe_addstr(stdscr, top_y + 5, left_x, f"Speed: {active['speed']:<11} ETA: {active['eta']:<9} Mismatches: {active['mismatch']}", white)
-    else:
-        col = red if op_label == "DEGRADED" else green
-        safe_addstr(stdscr, top_y + 1, left_x, f"Operation     : {op_label}", col)
-        safe_addstr(stdscr, top_y + 2, left_x, f"Arrays        : {stage_str}", white)
-        bar_w = max(20, inner_w - 10)
-        safe_addstr(stdscr, top_y + 4, left_x, f"[{make_bar(0.0 if op_label == 'DEGRADED' else 100.0, bar_w)}]   -- ", col)
-
-    ram_line = f"CPU: {cpu['total']:4.1f}% (sy {cpu['sys']:2.0f}% / wa {cpu['wa']:2.0f}%)   RAM: {mem['used']}/{mem['total']} MiB   Swap: {mem['swap_used']} MiB"
-    safe_addstr(stdscr, top_y + 8, left_x, ram_line, white)
-
-
 def render_level_2(stdscr, op_label, arrays, cpu, mem, load1) -> None:
     """Medium view: one progress bar per array + CPU/RAM bars."""
     top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", "Refresh: 1s | Press q: Quit")
@@ -393,7 +361,7 @@ def run_monitor(stdscr, level: int) -> None:
     prev_cpu = read_cpu_counters()
     time.sleep(0.15)
 
-    renderers = {1: render_level_1, 2: render_level_2, 3: render_level_3}
+    renderers = {2: render_level_2, 3: render_level_3}
 
     while True:
         cur_cpu = read_cpu_counters()
