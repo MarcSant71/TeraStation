@@ -24,8 +24,8 @@ ARRAYS = [
 
 def usage() -> None:
     print("Usage: monitor [-1|-2|-3]")
-    print("  -1   Overview: one progress bar per array + CPU/RAM bars (default)")
-    print("  -2   Focus view: wide active operation bar + compact CPU/RAM")
+    print("  -1   Focus view: wide active operation bar + compact CPU/RAM (default)")
+    print("  -2   Overview: one progress bar per array + CPU/RAM bars")
     print("  -3   Full view: side-by-side progress details and system metrics")
     print("  -h   Show this help message")
 
@@ -276,9 +276,9 @@ def read_raid_snapshot() -> tuple[str, list[dict]]:
     return op_label, arrays
 
 
-def render_level_1(stdscr, op_label, arrays, cpu, mem, load1) -> None:
-    """Overview: one progress bar per array + CPU/RAM bars (default)."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -1 | {op_label}", "Refresh: 1s | Press q: Quit")
+def render_level_2(stdscr, op_label, arrays, cpu, mem, load1) -> None:
+    """Overview: one progress bar per array + CPU/RAM bars."""
+    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", "Refresh: 1s | Press q: Quit")
     green = curses.color_pair(3) | curses.A_BOLD
     yellow = curses.color_pair(4) | curses.A_BOLD
     red = curses.color_pair(5) | curses.A_BOLD
@@ -307,9 +307,9 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1) -> None:
     safe_addstr(stdscr, top_y + 8, left_x, f"Swap      {mem['swap_used']} / {mem['swap_total']} MiB", white)
 
 
-def render_level_2(stdscr, op_label, arrays, cpu, mem, load1) -> None:
-    """Focus view: large active operation bar + compact CPU/RAM line."""
-    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -2 | {op_label}", "Refresh: 1s | Press q: Quit")
+def render_level_1(stdscr, op_label, arrays, cpu, mem, load1) -> None:
+    """Focus view: large active operation bar + compact CPU/RAM line (default)."""
+    top_y, left_x, inner_w = draw_frame(stdscr, f"Monitor -1 | {op_label}", "Refresh: 1s | Press q: Quit")
     green = curses.color_pair(3) | curses.A_BOLD
     yellow = curses.color_pair(4) | curses.A_BOLD
     red = curses.color_pair(5) | curses.A_BOLD
