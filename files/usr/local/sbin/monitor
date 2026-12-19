@@ -425,35 +425,36 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
         safe_addstr(stdscr, top_y, left_x, header_line, bold)
 
         vol_sfx = f"  {active['vol_progress']}" if active["vol_progress"] else ""
-        right_len = 8 + len(vol_sfx)
-        bar_w = max(20, inner_w - right_len - 2)
-        safe_addstr(stdscr, top_y + 2, left_x, f"[{make_bar(pct, bar_w)}] {pct:5.1f}%{vol_sfx}", col)
+        bar_w = max(20, inner_w - 2)
+        safe_addstr(stdscr, top_y + 2, left_x, f"[{make_bar(pct, bar_w)}]", col)
+        pct_line = f"{pct:.1f}%{vol_sfx}".center(bar_w + 2)
+        safe_addstr(stdscr, top_y + 3, left_x, pct_line, col)
 
         elapsed_str = extra.get("elapsed", "-")
         stats_prefix = f"Speed: {active['speed']}  |  ETA: {active['eta']}  |  End: {active['end_time']}  |  Elapsed: {elapsed_str}  |  "
-        safe_addstr(stdscr, top_y + 4, left_x, stats_prefix, white)
+        safe_addstr(stdscr, top_y + 5, left_x, stats_prefix, white)
         mm_val = int(active["mismatch"]) if str(active["mismatch"]).isdigit() else 0
         mm_attr = yellow if mm_val > 0 else green
-        safe_addstr(stdscr, top_y + 4, left_x + len(stats_prefix), f"Mismatches: {active['mismatch']}", mm_attr)
+        safe_addstr(stdscr, top_y + 5, left_x + len(stats_prefix), f"Mismatches: {active['mismatch']}", mm_attr)
     else:
         col = red if op_label == "DEGRADED" else green
         safe_addstr(stdscr, top_y + 1, left_x, f"Operation     : {op_label} | Queue: {stage_str}", col)
-        bar_w = max(20, inner_w - 10)
-        safe_addstr(stdscr, top_y + 3, left_x, f"[{make_bar(0.0 if op_label == 'DEGRADED' else 100.0, bar_w)}]   -- ", col)
+        bar_w = max(20, inner_w - 2)
+        safe_addstr(stdscr, top_y + 3, left_x, f"[{make_bar(0.0 if op_label == 'DEGRADED' else 100.0, bar_w)}]", col)
 
     cpu_line = f"CPU: {cpu['total']:4.1f}% (us {cpu['user']:2.0f}% / sy {cpu['sys']:2.0f}%) | I/O Wait: {cpu['wa']:.0f}%"
-    safe_addstr(stdscr, top_y + 6, left_x, cpu_line, white)
+    safe_addstr(stdscr, top_y + 7, left_x, cpu_line, white)
 
     ram_prefix = f"RAM: {mem['used']} / {mem['total']} MiB ({mem['avail']} avail) | Swap: {mem['swap_used']} / {mem['swap_total']} MiB"
-    safe_addstr(stdscr, top_y + 7, left_x, ram_prefix, white)
+    safe_addstr(stdscr, top_y + 8, left_x, ram_prefix, white)
 
     t_min, t_max = extra.get("temps", (None, None))
     if t_min is not None and t_max is not None:
         temp_attr = red if t_max >= 50 else (yellow if t_max >= 45 else green)
-        safe_addstr(stdscr, top_y + 8, left_x, "Disk Temps: ", white)
-        safe_addstr(stdscr, top_y + 8, left_x + 12, f"min {t_min}°C | max {t_max}°C", temp_attr)
+        safe_addstr(stdscr, top_y + 9, left_x, "Disk Temps: ", white)
+        safe_addstr(stdscr, top_y + 9, left_x + 12, f"min {t_min}°C | max {t_max}°C", temp_attr)
     else:
-        safe_addstr(stdscr, top_y + 8, left_x, "Disk Temps: -", white)
+        safe_addstr(stdscr, top_y + 9, left_x, "Disk Temps: -", white)
 
 
 def render_level_3(stdscr, op_label, arrays, cpu, mem, load1, extra) -> None:
