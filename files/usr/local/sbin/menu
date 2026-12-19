@@ -293,14 +293,14 @@ def menu_status(stdscr) -> None:
 
 def menu_raidcheck(stdscr) -> None:
     items = [
-        ("status", "status", "Show sync action, progress and mismatches"),
-        ("start",  "start",  "Start parity check on healthy idle arrays"),
-        ("stop",   "stop",   "Stop an active parity check"),
+        ("status", "status", "Show sync state, progress and mismatches"),
+        ("start",  "start",  "Start parity check/repair on healthy idle arrays"),
+        ("stop",   "stop",   "Stop an active parity check/repair"),
         ("back",   "back",   "Return to main menu"),
     ]
     while True:
         choice = run_menu(
-            stdscr, "RAID Check", "Manage RAID parity consistency check:", items
+            stdscr, "RAID Check", "Manage RAID parity check and auto-repair:", items
         )
         if choice == "status":
             run_external(stdscr, ["raidcheck", "status"])
@@ -308,7 +308,7 @@ def menu_raidcheck(stdscr) -> None:
             if confirm_dialog(
                 stdscr,
                 "Confirm RAID Check",
-                "Start RAID parity check on all healthy idle arrays?\n\n"
+                "Start RAID parity check/repair on all healthy idle arrays?\n\n"
                 "Note: Storage performance will be reduced while running.",
             ):
                 run_external(stdscr, ["raidcheck", "start"])
