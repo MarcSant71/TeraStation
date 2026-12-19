@@ -316,7 +316,7 @@ def menu_raidcheck(stdscr) -> None:
             if confirm_dialog(
                 stdscr,
                 "Confirm Stop",
-                "Stop active RAID parity check?\n(Active rebuilds will not be touched.)",
+                "Stop active RAID parity check?",
             ):
                 run_external(stdscr, ["raidcheck", "stop"])
         else:
