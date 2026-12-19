@@ -71,7 +71,7 @@ def draw_frame(stdscr, subtitle: str, footer: str) -> tuple[int, int, int]:
     """Draw single-line Unicode outer frame matching TeraStation menu."""
     stdscr.erase()
     max_y, max_x = stdscr.getmaxyx()
-    box_w = min(74, max_x - 2)
+    box_w = min(120, max_x - 2)
     box_h = min(18, max_y - 2)
     start_x = max(1, (max_x - box_w) // 2)
     start_y = max(1, (max_y - box_h) // 2)
@@ -287,7 +287,7 @@ def render_level_1(stdscr, op_label, arrays, cpu, mem, load1) -> None:
     bold = curses.color_pair(2) | curses.A_BOLD
 
     safe_addstr(stdscr, top_y, left_x, f"Operation : {op_label}", bold)
-    bar_w = 22
+    bar_w = max(20, inner_w - 50)
 
     for idx, a in enumerate(arrays):
         y = top_y + 2 + idx
@@ -347,19 +347,23 @@ def render_level_3(stdscr, op_label, arrays, cpu, mem, load1) -> None:
     cyan = curses.color_pair(1) | curses.A_BOLD
     white = curses.color_pair(2)
 
-    col_r = left_x + 37
+    left_w = (inner_w - 4) // 2
+    col_r = left_x + left_w + 4
+    right_w = inner_w - left_w - 4
+    bar_left = max(14, left_w - 10)
+    bar_right = max(10, right_w - 16)
     active = next((a for a in arrays if a["status"] == "running"), None)
 
     left_title = f"{op_label} - /dev/{active['md']} ({active['role']})" if active else f"{op_label} - ALL ARRAYS"
     safe_addstr(stdscr, top_y, left_x, left_title, cyan)
-    safe_addstr(stdscr, top_y + 1, left_x, "─" * 33, cyan)
+    safe_addstr(stdscr, top_y + 1, left_x, "─" * left_w, cyan)
 
     safe_addstr(stdscr, top_y, col_r, "SYSTEM", cyan)
-    safe_addstr(stdscr, top_y + 1, col_r, "─" * 31, cyan)
+    safe_addstr(stdscr, top_y + 1, col_r, "─" * right_w, cyan)
 
     if active:
         pct = active["pct"] or 0.0
-        safe_addstr(stdscr, top_y + 2, left_x, f"[{make_bar(pct, 22)}] {pct:5.1f}%", yellow)
+        safe_addstr(stdscr, top_y + 2, left_x, f"[{make_bar(pct, bar_left)}] {pct:5.1f}%", yellow)
         safe_addstr(stdscr, top_y + 4, left_x, f"Volume   : /dev/{active['md']} ({active['level']} {active['members']})", white)
         safe_addstr(stdscr, top_y + 5, left_x, f"Speed    : {active['speed']}", white)
         safe_addstr(stdscr, top_y + 6, left_x, f"ETA      : {active['eta']}", white)
@@ -373,8 +377,8 @@ def render_level_3(stdscr, op_label, arrays, cpu, mem, load1) -> None:
     queue_line = " | ".join(f"{a['md']}:{a['status']}" for a in arrays)
     safe_addstr(stdscr, top_y + 8, left_x, f"Queue    : {queue_line}", white)
 
-    safe_addstr(stdscr, top_y + 2, col_r, f"CPU  [{make_bar(cpu['total'], 12)}] {cpu['total']:5.1f}%", white)
-    safe_addstr(stdscr, top_y + 3, col_r, f"RAM  [{make_bar(mem['pct'], 12)}] {mem['pct']:5.1f}%", white)
+    safe_addstr(stdscr, top_y + 2, col_r, f"CPU  [{make_bar(cpu['total'], bar_right)}] {cpu['total']:5.1f}%", white)
+    safe_addstr(stdscr, top_y + 3, col_r, f"RAM  [{make_bar(mem['pct'], bar_right)}] {mem['pct']:5.1f}%", white)
     safe_addstr(stdscr, top_y + 5, col_r, f"Used : {mem['used']} / {mem['total']} MiB", white)
     safe_addstr(stdscr, top_y + 6, col_r, f"Avail: {mem['avail']} MiB", white)
     safe_addstr(stdscr, top_y + 7, col_r, f"Swap : {mem['swap_used']} / {mem['swap_total']} MiB", white)
